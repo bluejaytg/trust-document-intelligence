@@ -39,6 +39,8 @@ export function formatDocumentState(state: DocumentState): string {
 export function formatDocumentType(type: DocumentType): string {
   const map: Record<DocumentType, string> = {
     invoice: 'Invoice',
+    receipt: 'Receipt',
+    vendor_statement: 'Vendor Statement',
     vendor_quote: 'Vendor Quote',
     work_order: 'Work Order',
     resident_request: 'Resident Request',

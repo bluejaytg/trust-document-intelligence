@@ -9,6 +9,8 @@ export type BatchState =
 
 export type DocumentType =
   | 'invoice'
+  | 'receipt'
+  | 'vendor_statement'
   | 'vendor_quote'
   | 'work_order'
   | 'resident_request'
@@ -104,6 +106,64 @@ export interface FinancialFields {
   invoice_amount: number | null;
 }
 
+export interface APTransaction {
+  invoice_number: string | null;
+  transaction_date: string | null;
+  due_date: string | null;
+  job_reference: string | null;
+  buyer: string | null;
+  subtotal: number | null;
+  sales_tax: number | null;
+  total: number | null;
+  source_page: number | null;
+}
+
+export interface APDocumentData {
+  transactions: APTransaction[];
+  statement_entries: APTransaction[];
+  statement_date: string | null;
+  statement_due_date: string | null;
+  statement_balance: number | null;
+  account_number: string | null;
+}
+
+export type ReconciliationStatus =
+  | 'matched'
+  | 'missing_invoice'
+  | 'amount_mismatch'
+  | 'unlisted_invoice'
+  | 'duplicate_invoice';
+
+export interface ReconciliationEntry {
+  invoice_number: string | null;
+  vendor_name: string | null;
+  transaction_date: string | null;
+  property_reference: string | null;
+  buyer: string | null;
+  source_file: string | null;
+  statement_amount: number | null;
+  invoice_amount: number | null;
+  difference: number | null;
+  status: ReconciliationStatus;
+  needs_property_mapping: boolean;
+}
+
+export interface ReconciliationSummary {
+  batch_id: string;
+  statement_transactions: number;
+  invoice_transactions: number;
+  matched: number;
+  missing_invoices: number;
+  amount_mismatches: number;
+  unlisted_invoices: number;
+  duplicate_invoices: number;
+  needs_property_mapping: number;
+  statement_total: number;
+  invoice_total: number;
+  balanced: boolean;
+  entries: ReconciliationEntry[];
+}
+
 export interface RiskAssessment {
   category: RiskCategory | null;
   hard_stop_candidate: boolean;
@@ -139,6 +199,7 @@ export interface NormalizedRecord {
   description: string | null;
   external_references: Record<string, string>;
   financial: FinancialFields;
+  accounts_payable: APDocumentData;
   source_pages: number[];
   privacy_mode: PrivacyMode;
   confidence: ConfidenceAssessment;
