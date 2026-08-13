@@ -36,10 +36,12 @@ class LocalStructuredExtractor:
     _total = re.compile(_total_pattern)
     _money = re.compile(r"\$\s*([0-9][0-9,]*(?:\.\d{1,2})?)")
     _invoice_ref = re.compile(
-        r"(?i)\binvoice\s*(?:#|no\.?|number)?\s*[:#-]?\s*([A-Za-z0-9-]+)"
+        r"(?im)^[ \t]*invoice[ \t]*(?:#|no\.?|number)?[ \t]*[:#-]?[ \t]*"
+        r"([A-Za-z0-9-]+)[ \t]*$"
     )
     _work_order_ref = re.compile(
-        r"(?i)\bwork\s*order\s*(?:#|no\.?|number)?\s*[:#-]?\s*([A-Za-z0-9-]+)"
+        r"(?im)^[ \t]*work[ \t]+order[ \t]*(?:#|no\.?|number)?[ \t]*[:#-]?[ \t]*"
+        r"([A-Za-z0-9-]+)[ \t]*$"
     )
 
     def extract(
