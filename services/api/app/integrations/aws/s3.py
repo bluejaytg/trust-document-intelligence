@@ -5,7 +5,6 @@ from uuid import UUID
 
 from services.api.app.models.privacy import PrivacyMode
 
-
 _SAFE_COMPONENT = re.compile(r"[^A-Za-z0-9._-]+")
 
 

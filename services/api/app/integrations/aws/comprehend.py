@@ -2,7 +2,6 @@ from dataclasses import dataclass
 
 from services.api.app.models.privacy import PrivacyMode
 
-
 _SANITIZED_TYPES = {
     "BANK_ACCOUNT_NUMBER",
     "BANK_ROUTING",

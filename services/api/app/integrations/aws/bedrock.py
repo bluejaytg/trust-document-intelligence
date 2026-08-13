@@ -2,7 +2,6 @@ import json
 
 from services.api.app.models.aws_extraction import BedrockExtraction
 
-
 _EXTRACTION_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
