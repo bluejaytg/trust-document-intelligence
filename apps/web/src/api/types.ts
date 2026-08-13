@@ -199,7 +199,7 @@ export interface NormalizedRecord {
   description: string | null;
   external_references: Record<string, string>;
   financial: FinancialFields;
-  accounts_payable: APDocumentData;
+  accounts_payable?: APDocumentData;
   source_pages: number[];
   privacy_mode: PrivacyMode;
   confidence: ConfidenceAssessment;

@@ -61,7 +61,7 @@ class AccountsPayableExtractionService:
             self._remove_low_confidence(record, "property")
             if len(transactions) == 1:
                 record.property.name = transactions[0].job_reference
-        else:
+        elif not record.property.name and "property" not in record.review.reasons:
             self._add_review_reason(record, "ap_property_mapping")
 
         if record.document_type is DocumentType.INVOICE and any(
