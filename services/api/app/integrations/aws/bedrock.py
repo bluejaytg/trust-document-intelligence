@@ -26,6 +26,8 @@ _EXTRACTION_SCHEMA = {
         "document_type": {
             "enum": [
                 "invoice",
+                "receipt",
+                "vendor_statement",
                 "vendor_quote",
                 "work_order",
                 "resident_request",
