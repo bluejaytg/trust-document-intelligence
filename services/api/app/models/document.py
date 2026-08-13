@@ -8,6 +8,8 @@ from services.api.app.models.privacy import PrivacyMode
 
 class DocumentType(StrEnum):
     INVOICE = "invoice"
+    RECEIPT = "receipt"
+    VENDOR_STATEMENT = "vendor_statement"
     VENDOR_QUOTE = "vendor_quote"
     WORK_ORDER = "work_order"
     RESIDENT_REQUEST = "resident_request"

@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from services.api.app.models.accounts_payable import APDocumentData
 from services.api.app.models.document import DocumentType, SourceDocument
 from services.api.app.models.privacy import PrivacyMode
 
@@ -84,6 +85,7 @@ class NormalizedRecord(BaseModel):
     description: str | None = None
     external_references: dict[str, str] = Field(default_factory=dict)
     financial: FinancialFields = Field(default_factory=FinancialFields)
+    accounts_payable: APDocumentData = Field(default_factory=APDocumentData)
     source_pages: list[int] = Field(default_factory=list)
     privacy_mode: PrivacyMode
     confidence: ConfidenceAssessment = Field(default_factory=ConfidenceAssessment)
