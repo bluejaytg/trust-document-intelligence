@@ -6,10 +6,10 @@ on:
       - tmp/security-audit-probe
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  audit:
+  promote:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -17,6 +17,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v6.0.2
+        with:
+          ref: feature/frontend-security-hardening
       - uses: actions/setup-node@v5.0.0
         with:
           node-version: "22"
@@ -24,38 +26,31 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - name: Install baseline dependencies
         run: npm ci
-      - name: Capture baseline audit
-        shell: bash
-        run: npm audit --json > audit-before.json || true
-      - name: Apply non-breaking audit fixes
-        shell: bash
-        run: npm audit fix || true
-      - name: Upgrade vulnerable frontend tooling
-        run: npm install --save-dev vite@8 @vitejs/plugin-react@6 eslint@9 @eslint/js@9 typescript-eslint@8
+      - name: Apply verified secure toolchain
+        run: >-
+          npm install --save-dev
+          vite@8.2.1
+          @vitejs/plugin-react@6.0.5
+          eslint@9.39.5
+          @eslint/js@9.39.5
+          typescript-eslint@8.67.0
       - name: Refresh patched transitive dependencies
         run: npm audit fix
-      - name: Capture remediated audit
-        shell: bash
-        run: npm audit --json > audit-after.json || true
-      - name: Require clean high-severity audit
-        run: npm audit --audit-level=high
-      - name: Verify remediated frontend
+      - name: Require clean audit
+        run: npm audit
+      - name: Verify frontend
         run: |
           npm run lint
           npm run typecheck
           npm test
           npm run build
-      - name: Record dependency diff
+      - name: Commit verified dependency files
+        working-directory: .
         shell: bash
-        run: git diff -- package.json package-lock.json > dependency-diff.patch
-      - uses: actions/upload-artifact@v4.6.2
-        if: always()
-        with:
-          name: frontend-security-audit-probe
-          path: |
-            apps/web/package.json
-            apps/web/package-lock.json
-            apps/web/audit-before.json
-            apps/web/audit-after.json
-            apps/web/dependency-diff.patch
-          if-no-files-found: error
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- apps/web/package.json apps/web/package-lock.json
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: harden frontend dependency toolchain"
+          git push origin HEAD:feature/frontend-security-hardening
