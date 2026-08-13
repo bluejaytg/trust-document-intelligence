@@ -6,21 +6,75 @@ Privacy-aware document intelligence for property operations.
 
 ## Current State
 
-This repository now contains:
+This repository contains:
 
-- **FastAPI backend** (`services/api/`) for batch/document processing, normalization, review, audit, and export.
-- **React + TypeScript UI** (`apps/web/`) for upload, batch monitoring, review, correction, audit, and CSV/XLSX export.
+- **FastAPI backend** (`services/api/`) for batch/document processing, normalization, review, audit, reconciliation, and export.
+- **React + TypeScript UI** (`apps/web/`) for upload, batch monitoring, review, correction, audit, vendor reconciliation, and export.
 - **Local processing mode** that works without AWS.
+- **Vendor invoice / receipt reconciliation** for extracting transaction data and comparing it with monthly vendor statements.
 - **AWS-ready processing code and Terraform** for S3, SQS, SNS, Textract, Comprehend, Bedrock, DynamoDB, Lambda, KMS, and least-privilege IAM.
 - **CI validation** for Python 3.11/3.12, Terraform, and the frontend.
 
-**AWS account deployment is intentionally deferred.** The cloud implementation is in the codebase, while local mode remains the default development path.
+**AWS account deployment is intentionally deferred.** The cloud implementation is present in the codebase while local mode remains the default development and demo path.
+
+## Problem This Solves
+
+Property-management teams may use a PMS for resident activity while vendor purchasing and back-office document handling remain outside that system. Store invoices, receipt reprints, invoice bundles, and monthly vendor statements can create a separate manual workflow that requires repeated re-keying and reconciliation.
+
+Document Intelligence turns those documents into structured evidence:
+
+```text
+Vendor invoices / receipt reprints
+        +
+Monthly vendor statement
+        |
+        v
+Document classification
+        |
+        v
+Transaction extraction
+        |
+        v
+Deterministic reconciliation
+        |
+        v
+Human review of exceptions
+        |
+        v
+Structured CSV / XLSX output
+```
+
+The application does **not** execute payments or make financial authorization decisions.
 
 ## Responsibility Boundary
 
-Document Intelligence owns ingestion, duplicate detection, OCR orchestration, privacy sanitization, classification, structured extraction, validation, normalized records, review flags, human correction, audit events, and export.
+Document Intelligence owns:
 
-It does **not** own spend authorization, approval tiers, hard-stop authorization, AppFolio/Yardi execution, vendor dispatch, or invoice approval decisions. Those deterministic decisions belong to the separate T.R.U.S.T. Engine.
+- ingestion and file validation;
+- duplicate detection;
+- OCR / text extraction orchestration;
+- privacy sanitization;
+- document classification;
+- structured extraction;
+- invoice / receipt transaction extraction;
+- vendor-statement extraction;
+- deterministic document reconciliation;
+- confidence and review flags;
+- human correction;
+- audit events;
+- CSV/XLSX export.
+
+It does **not** own:
+
+- spend authorization;
+- approval tiers;
+- hard-stop authorization decisions;
+- payment execution or check creation;
+- vendor dispatch;
+- AppFolio/Yardi execution;
+- invoice approval decisions.
+
+Those deterministic operational decisions belong to the separate T.R.U.S.T. Engine.
 
 ## Architecture
 
@@ -36,6 +90,8 @@ Authenticated caller
   → Privacy sanitization
   → Classification + structured extraction
   → Normalized record
+  → Invoice / receipt / statement transaction extraction
+  → Deterministic reconciliation
   → Confidence / risk / security flags
   → Human review
   → CSV/XLSX export
@@ -60,6 +116,60 @@ Authenticated caller
 ```
 
 Each PDF is an independent processing job. A batch is an aggregation boundary, not one large model prompt.
+
+## Vendor Reconciliation
+
+The reconciliation feature is designed around a common property-management back-office workflow: invoices and store receipts arrive separately from a monthly vendor statement, and staff must prove that the source documents agree before moving data into the next accounting step.
+
+### Extracted transaction fields
+
+When available, the local pipeline can structure:
+
+- vendor;
+- invoice number;
+- transaction date;
+- due date;
+- property / job / customer-PO reference;
+- buyer;
+- subtotal;
+- sales tax;
+- total;
+- source page;
+- statement date;
+- statement balance;
+- account number.
+
+A multi-page invoice bundle can produce multiple transactions while keeping each transaction tied to its original source document and page.
+
+### Deterministic reconciliation statuses
+
+Reconciliation uses structured fields rather than LLM judgment to produce:
+
+- `matched`
+- `missing_invoice`
+- `amount_mismatch`
+- `unlisted_invoice`
+- `duplicate_invoice`
+- property/job mapping exceptions
+
+Invoice numbers are normalized for matching, amounts are independently verified, and vendor context is included so identical invoice numbers from different vendors do not cross-match.
+
+Blank or placeholder property references are surfaced for human review instead of guessed.
+
+See `docs/VENDOR_RECONCILIATION_DEMO.md` for the sanitized case-study workflow and acceptance criteria.
+
+## Accounting Handoff
+
+The implemented accounting handoff remains intentionally lean:
+
+- **Generic batch CSV** — implemented
+- **Generic batch XLSX** — implemented
+- **Vendor reconciliation CSV** — implemented
+- **QuickBooks-specific CSV mapping** — future option, not implemented
+- **Quicken-specific CSV mapping** — future option, not implemented
+- **Direct QuickBooks / Quicken integration** — not implemented
+
+This keeps the core product accounting-system neutral while still allowing a clean CSV to be imported or mapped downstream when a customer requires it.
 
 ## Zero Trust Design
 
@@ -86,6 +196,8 @@ See `docs/ZERO_TRUST.md` for deeper design notes.
 ## Supported Document Types
 
 - `invoice`
+- `receipt`
+- `vendor_statement`
 - `vendor_quote`
 - `work_order`
 - `resident_request`
@@ -101,8 +213,8 @@ apps/web/                 React + TypeScript frontend
 services/api/             FastAPI backend
 services/api/app/aws/     AWS adapters and orchestration
 infra/                    Terraform and AWS bootstrap files
-docs/                     Architecture/security notes
-tests/                    Backend tests
+docs/                     Architecture, security, and demo notes
+tests/                    Backend and integration tests
 .github/workflows/        CI/deployment workflows
 ```
 
@@ -134,6 +246,8 @@ POST  /v1/batches/{batch_id}/documents
 GET   /v1/batches/{batch_id}/documents
 GET   /v1/batches/{batch_id}/records
 GET   /v1/batches/{batch_id}/summary
+GET   /v1/batches/{batch_id}/reconciliation
+GET   /v1/batches/{batch_id}/reconciliation/export
 GET   /v1/batches/{batch_id}/audit
 PATCH /v1/records/{document_id}
 GET   /v1/batches/{batch_id}/export?format=xlsx
@@ -195,9 +309,13 @@ VITE_UPLOAD_MODE=aws
 
 The UI requests an upload intent from `/v1/batches/{batch_id}/uploads`, uploads the PDF to the returned short-lived S3 URL, and lets the backend cloud pipeline process it asynchronously.
 
+Keep local mode as the default until the AWS deployment and cloud-state read path have been smoke-tested end to end.
+
 ## Human Review
 
 The review UI can correct backend-supported fields including property, unit, vendor, description, estimated cost, invoice amount, maintenance category, and reviewed status.
+
+Vendor reconciliation surfaces missing invoices, amount mismatches, duplicates, unmatched invoice records, and unresolved property/job references for review.
 
 The UI does not implement authorization policy. It presents and corrects document intelligence results while the backend remains authoritative.
 
@@ -205,7 +323,24 @@ The UI does not implement authorization policy. It presents and corrects documen
 
 CSV and XLSX are generated by the backend. Spreadsheet values are sanitized to reduce formula-injection risk.
 
-## CI
+The reconciliation workflow has its own CSV endpoint so the structured vendor comparison can be handed to an accounting workflow without embedding source PDFs or implementing payment execution.
+
+## Testing and CI
+
+The test suite includes sanitized synthetic fixtures rather than committing real customer/vendor documents.
+
+Coverage includes:
+
+- local PDF → FastAPI → normalized record → review → export;
+- invoice-bundle transaction extraction;
+- vendor-statement classification;
+- multiple statement row shapes;
+- exact reconciliation matches;
+- missing invoices;
+- amount mismatches;
+- duplicate/unlisted invoice behavior;
+- property/job mapping exceptions;
+- API-level vendor-month reconciliation and CSV export.
 
 GitHub Actions validates four areas:
 
@@ -227,7 +362,11 @@ GitHub OIDC bootstrap
   → Terraform apply
   → synthetic PDF smoke test
   → S3 → Textract → Comprehend → Bedrock → DynamoDB validation
+  → verify API cloud-state read path
+  → enable frontend AWS upload mode
 ```
+
+The deployment runbook should be followed before switching `VITE_UPLOAD_MODE` from `local` to `aws`.
 
 ## Design Rules
 
@@ -235,21 +374,26 @@ GitHub OIDC bootstrap
 - External system IDs are never invented.
 - Privacy transformation happens before generative extraction when required.
 - Model output is schema-validated before becoming application state.
+- Reconciliation is deterministic after extraction.
+- Property/job mappings are reviewed rather than guessed when unresolved.
 - Risk candidates do not become authorization decisions.
 - Human corrections take precedence over extraction results.
 - AWS and PMS integrations remain replaceable adapters.
 - The UI is a client of the backend, not a second decision engine.
+- Document Intelligence never authorizes or executes payment.
 
 ## Relationship to T.R.U.S.T. Engine
 
 ```text
 T.R.U.S.T. Document Intelligence
         ↓
-Normalized DocumentPayload / WorkOrderInput
+Normalized document + reconciliation evidence
         ↓
 T.R.U.S.T. Engine
         ↓
 Deterministic authorization / execution / audit
 ```
 
-This separation keeps probabilistic perception away from deterministic operational authorization.
+Document Intelligence can provide structured evidence such as vendor, invoice number, invoice amount, statement amount, property/job reference, source-document references, reconciliation status, and review/confidence flags. T.R.U.S.T. can then evaluate that evidence against operational policy.
+
+This separation keeps probabilistic perception and document processing away from deterministic authorization and execution.
