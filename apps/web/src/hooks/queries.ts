@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { createBatch, getBatch, getBatchSummary, getBatchAudit } from '@/api/batches';
 import { listDocuments } from '@/api/documents';
 import { listRecords, patchRecord } from '@/api/records';
+import { getReconciliation } from '@/api/reconciliation';
 import { checkHealth } from '@/api/health';
 import type { BatchCreateRequest, RecordPatch } from '@/api/types';
 
@@ -89,6 +90,14 @@ export function useRecords(batchId: string | undefined) {
   });
 }
 
+export function useReconciliation(batchId: string | undefined) {
+  return useQuery({
+    queryKey: ['reconciliation', batchId],
+    queryFn: () => getReconciliation(batchId!),
+    enabled: !!batchId,
+  });
+}
+
 export function usePatchRecord() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -107,6 +116,7 @@ export function usePatchRecord() {
       queryClient.invalidateQueries({ queryKey: ['records'] });
       queryClient.invalidateQueries({ queryKey: ['batch-summary'] });
       queryClient.invalidateQueries({ queryKey: ['batch'] });
+      queryClient.invalidateQueries({ queryKey: ['reconciliation'] });
     },
   });
 }
