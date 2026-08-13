@@ -6,11 +6,7 @@ from services.api.app.models.normalized_record import NormalizedRecord
 
 
 class AccountsPayableExtractionService:
-    """Deterministic AP extraction for local demos and regression tests.
-
-    The AWS path can replace text extraction with Textract/Bedrock while keeping this normalized
-    contract and the reconciliation rules unchanged.
-    """
+    """Extract vendor transaction details from text available to the local demo pipeline."""
 
     _date = r"\d{1,2}/\d{1,2}/\d{2,4}"
     _money = r"[0-9][0-9,]*\.\d{2}"
@@ -51,34 +47,34 @@ class AccountsPayableExtractionService:
         ]
         record.accounts_payable = APDocumentData(transactions=transactions)
 
-        if transactions:
-            totals = [item.total for item in transactions if item.total is not None]
-            if totals:
-                record.financial.invoice_amount = round(sum(totals), 2)
-                self._remove_low_confidence(record, "financial_amount")
-
-            job_refs = [item.job_reference for item in transactions]
-            if all(self._meaningful_reference(value) for value in job_refs):
-                self._remove_low_confidence(record, "property")
-                if len(transactions) == 1:
-                    record.property.name = transactions[0].job_reference
-            else:
-                self._add_review_reason(record, "ap_property_mapping")
-
-            if record.document_type is DocumentType.INVOICE and any(
-                not item.invoice_number for item in transactions
-            ):
-                self._add_review_reason(record, "invoice_number")
-            if any(item.total is None for item in transactions):
-                self._add_review_reason(record, "financial_amount")
-
-            if len(transactions) == 1 and transactions[0].invoice_number:
-                record.external_references.setdefault(
-                    "invoice_number", transactions[0].invoice_number
-                )
-        else:
+        if not transactions:
             self._add_review_reason(record, "ap_transactions")
+            return record
 
+        totals = [item.total for item in transactions if item.total is not None]
+        if totals:
+            record.financial.invoice_amount = round(sum(totals), 2)
+            self._remove_low_confidence(record, "financial_amount")
+
+        job_refs = [item.job_reference for item in transactions]
+        if all(self._meaningful_reference(value) for value in job_refs):
+            self._remove_low_confidence(record, "property")
+            if len(transactions) == 1:
+                record.property.name = transactions[0].job_reference
+        else:
+            self._add_review_reason(record, "ap_property_mapping")
+
+        if record.document_type is DocumentType.INVOICE and any(
+            not item.invoice_number for item in transactions
+        ):
+            self._add_review_reason(record, "invoice_number")
+        if any(item.total is None for item in transactions):
+            self._add_review_reason(record, "financial_amount")
+
+        if len(transactions) == 1 and transactions[0].invoice_number:
+            record.external_references.setdefault(
+                "invoice_number", transactions[0].invoice_number
+            )
         return record
 
     def _statement_data(self, text: str) -> APDocumentData:
@@ -117,8 +113,8 @@ class AccountsPayableExtractionService:
         statement_balance = self._first_amount(
             text,
             (
-                rf"(?im)^\s*Balance Due\s*:?\s*\$?({_money})\s*$",
-                rf"(?im)^\s*Ending Balance\s*:?\s*\$?({_money})\s*$",
+                rf"(?im)^\s*Balance Due\s*:?\s*\$?({self._money})\s*$",
+                rf"(?im)^\s*Ending Balance\s*:?\s*\$?({self._money})\s*$",
             ),
         )
         if statement_balance is None and entries:
@@ -129,13 +125,16 @@ class AccountsPayableExtractionService:
             statement_date=self._first_value(
                 text,
                 (
-                    rf"(?i)Statement Date\s*:?\s*({_date})",
-                    rf"(?im)^\s*Date\s+({_date})\s*$",
+                    rf"(?i)Statement Date\s*:?\s*({self._date})",
+                    rf"(?im)^\s*Date\s+({self._date})\s*$",
                 ),
             ),
             statement_due_date=self._first_value(
                 text,
-                (rf"(?i)Pay By\s+({_date})", rf"(?i)due\s+({_date})"),
+                (
+                    rf"(?i)Pay By\s+({self._date})",
+                    rf"(?i)due\s+({self._date})",
+                ),
             ),
             statement_balance=statement_balance,
             account_number=self._first_value(
@@ -151,9 +150,9 @@ class AccountsPayableExtractionService:
         total = self._first_amount(
             text,
             (
-                rf"(?i)Invoice Total of\s*\$?({_money})",
-                rf"(?im)^\s*(?:Grand )?Total\s*:?\s*\$?({_money})\s*$",
-                rf"(?i)Amount Due\s*:?\s*\$?({_money})",
+                rf"(?i)Invoice Total of\s*\$?({self._money})",
+                rf"(?im)^\s*(?:Grand )?Total\s*:?\s*\$?({self._money})\s*$",
+                rf"(?i)Amount Due\s*:?\s*\$?({self._money})",
             ),
         )
         invoice_number = self._invoice_number(text)
@@ -167,22 +166,27 @@ class AccountsPayableExtractionService:
             transaction_date=self._first_value(
                 text,
                 (
-                    rf"(?i)SOLD ON\s+({_date})",
-                    rf"(?i)Invoice Date\s*:?\s*({_date})",
-                    rf"(?i)Date\s*:?\s*({_date})",
+                    rf"(?i)SOLD ON\s+({self._date})",
+                    rf"(?i)Invoice Date\s*:?\s*({self._date})",
+                    rf"(?i)Date\s*:?\s*({self._date})",
                 ),
             ),
             due_date=self._first_value(
                 text,
-                (rf"(?i)due\s+({_date})", rf"(?i)Pay By\s+({_date})"),
+                (
+                    rf"(?i)due\s+({self._date})",
+                    rf"(?i)Pay By\s+({self._date})",
+                ),
             ),
             job_reference=job_reference,
             buyer=self._first_value(text, (r"(?im)^\s*Buyer\s*:\s*(.+?)\s*$",)),
             subtotal=self._first_amount(
-                text, (rf"(?im)^\s*SubTotal\s*:?\s*\$?({_money})\s*$",)
+                text,
+                (rf"(?im)^\s*SubTotal\s*:?\s*\$?({self._money})\s*$",),
             ),
             sales_tax=self._first_amount(
-                text, (rf"(?im)^\s*Sales Tax\s*:?\s*\$?({_money})\s*$",)
+                text,
+                (rf"(?im)^\s*Sales Tax\s*:?\s*\$?({self._money})\s*$",),
             ),
             total=total,
             source_page=page_number,
@@ -192,9 +196,10 @@ class AccountsPayableExtractionService:
         value = self._first_value(
             text,
             (
-                r"(?im)^\s*Invoice\s*(?:#|No\.?|Number)?\s*[:#-]?\s*([A-Za-z0-9-]{4,})\s*$",
+                r"(?im)^\s*Invoice\s*(?:#|No\.?|Number)?\s*[:#-]?\s*"
+                r"([A-Za-z0-9-]{4,})\s*$",
                 r"(?i)Invoice\s*(?:#|No\.?|Number)\s*[:#-]?\s*([A-Za-z0-9-]{4,})",
-                r"(?m)^\s*(\d{4}-\d{5,})\s*$",
+                r"\b(\d{4}-\d{5,})\b",
             ),
         )
         return value.upper() if value else None
