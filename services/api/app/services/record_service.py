@@ -2,6 +2,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 
+from services.api.app.models.batch import BatchState
 from services.api.app.models.normalized_record import NormalizedRecord, RecordPatch
 from services.api.app.security.auth import Principal
 from services.api.app.services.audit_service import audit_service
@@ -47,6 +48,10 @@ class RecordService:
             record.review.human_reviewed = True
             document.review_required = False
             document.review_reasons = []
+
+            # Release the batch once its final review item has been resolved.
+            if batch.records_requiring_review == 0 and batch.documents_received > 0:
+                batch.state = BatchState.COMPLETED
 
         repository.put_record(record)
         repository.put_document(document)
