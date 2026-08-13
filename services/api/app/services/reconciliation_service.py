@@ -14,35 +14,40 @@ from services.api.app.services.repository import repository
 
 
 class ReconciliationService:
-    """Deterministically compares statement lines with uploaded invoice/receipt transactions."""
+    """Compare statement lines with source transactions using deterministic rules."""
 
     amount_tolerance = 0.01
 
     def build(self, batch_id: UUID, tenant_id: str) -> ReconciliationSummary | None:
         if repository.get_batch(batch_id, tenant_id) is None:
             return None
-        records = repository.list_records(batch_id, tenant_id)
-        return self.build_from_records(batch_id, records)
+        return self.build_from_records(
+            batch_id,
+            repository.list_records(batch_id, tenant_id),
+        )
 
     def build_from_records(
-        self, batch_id: UUID, records: list[NormalizedRecord]
+        self,
+        batch_id: UUID,
+        records: list[NormalizedRecord],
     ) -> ReconciliationSummary:
-        source_transactions: list[tuple[NormalizedRecord, APTransaction]] = []
-        statement_transactions: list[tuple[NormalizedRecord, APTransaction]] = []
+        sources: list[tuple[NormalizedRecord, APTransaction]] = []
+        statements: list[tuple[NormalizedRecord, APTransaction]] = []
 
         for record in records:
             if record.document_type in {DocumentType.INVOICE, DocumentType.RECEIPT}:
-                source_transactions.extend(
-                    (record, transaction) for transaction in record.accounts_payable.transactions
+                sources.extend(
+                    (record, transaction)
+                    for transaction in record.accounts_payable.transactions
                 )
             elif record.document_type is DocumentType.VENDOR_STATEMENT:
-                statement_transactions.extend(
+                statements.extend(
                     (record, transaction)
                     for transaction in record.accounts_payable.statement_entries
                 )
 
         sources_by_number: dict[str, list[tuple[NormalizedRecord, APTransaction]]] = {}
-        for record, transaction in source_transactions:
+        for record, transaction in sources:
             key = self._invoice_key(transaction.invoice_number)
             if key:
                 sources_by_number.setdefault(key, []).append((record, transaction))
@@ -50,9 +55,10 @@ class ReconciliationService:
         entries: list[ReconciliationEntry] = []
         used_sources: set[tuple[UUID, int | None, str | None]] = set()
 
-        for statement_record, statement in statement_transactions:
+        for statement_record, statement in statements:
             key = self._invoice_key(statement.invoice_number)
-            candidates = sources_by_number.get(key, []) if key else []
+            candidates = list(sources_by_number.get(key, [])) if key else []
+            candidates = self._same_vendor_candidates(statement_record, candidates)
             property_reference = self._property_reference(statement_record, statement)
 
             if not candidates:
@@ -67,6 +73,10 @@ class ReconciliationService:
                 continue
 
             if len(candidates) > 1:
+                for duplicate_record, duplicate_source in candidates:
+                    used_sources.add(
+                        self._source_identity(duplicate_record, duplicate_source)
+                    )
                 first_record, first_source = candidates[0]
                 entries.append(
                     self._entry(
@@ -101,35 +111,30 @@ class ReconciliationService:
                 )
             )
 
-        for source_record, source in source_transactions:
+        for source_record, source in sources:
             if self._source_identity(source_record, source) in used_sources:
                 continue
+            property_reference = self._property_reference(source_record, source)
             entries.append(
                 ReconciliationEntry(
                     invoice_number=source.invoice_number,
                     vendor_name=source_record.vendor.name,
                     transaction_date=source.transaction_date,
-                    property_reference=self._property_reference(source_record, source),
+                    property_reference=property_reference,
                     buyer=source.buyer,
                     source_file=source_record.source.filename,
                     invoice_amount=source.total,
                     status=ReconciliationStatus.UNLISTED_INVOICE,
-                    needs_property_mapping=not bool(
-                        self._property_reference(source_record, source)
-                    ),
+                    needs_property_mapping=property_reference is None,
                 )
             )
 
         summary = ReconciliationSummary(
             batch_id=batch_id,
-            statement_transactions=len(statement_transactions),
-            invoice_transactions=len(source_transactions),
-            statement_total=round(
-                sum(transaction.total or 0 for _, transaction in statement_transactions), 2
-            ),
-            invoice_total=round(
-                sum(transaction.total or 0 for _, transaction in source_transactions), 2
-            ),
+            statement_transactions=len(statements),
+            invoice_transactions=len(sources),
+            statement_total=self._transaction_total(statements),
+            invoice_total=self._transaction_total(sources),
             entries=entries,
         )
         self._count(summary)
@@ -144,7 +149,7 @@ class ReconciliationService:
         return summary
 
     def to_csv(self, summary: ReconciliationSummary) -> bytes:
-        """Standard AP CSV. Product-specific accounting mappings stay out of the core export."""
+        """Return a neutral CSV that can be mapped to downstream systems later."""
 
         output = StringIO(newline="")
         writer = csv.writer(output)
@@ -181,6 +186,20 @@ class ReconciliationService:
             )
         return output.getvalue().encode("utf-8-sig")
 
+    def _same_vendor_candidates(
+        self,
+        statement_record: NormalizedRecord,
+        candidates: list[tuple[NormalizedRecord, APTransaction]],
+    ) -> list[tuple[NormalizedRecord, APTransaction]]:
+        statement_vendor = self._vendor_key(statement_record.vendor.name)
+        if statement_vendor is None:
+            return candidates
+        return [
+            candidate
+            for candidate in candidates
+            if self._vendor_key(candidate[0].vendor.name) == statement_vendor
+        ]
+
     def _entry(
         self,
         *,
@@ -204,7 +223,7 @@ class ReconciliationService:
             invoice_amount=source.total if source else None,
             difference=self._difference(source.total, statement.total) if source else None,
             status=status,
-            needs_property_mapping=not bool(property_reference),
+            needs_property_mapping=property_reference is None,
         )
 
     @staticmethod
@@ -215,14 +234,23 @@ class ReconciliationService:
         return key or None
 
     @staticmethod
+    def _vendor_key(value: str | None) -> str | None:
+        if value is None:
+            return None
+        key = "".join(character for character in value.upper() if character.isalnum())
+        return key or None
+
+    @staticmethod
     def _source_identity(
-        record: NormalizedRecord, transaction: APTransaction
+        record: NormalizedRecord,
+        transaction: APTransaction,
     ) -> tuple[UUID, int | None, str | None]:
         return record.document_id, transaction.source_page, transaction.invoice_number
 
     @staticmethod
     def _property_reference(
-        record: NormalizedRecord, transaction: APTransaction
+        record: NormalizedRecord,
+        transaction: APTransaction,
     ) -> str | None:
         value = transaction.job_reference or record.property.name
         if value is None or value.strip() in {"", ".", "-"}:
@@ -230,10 +258,19 @@ class ReconciliationService:
         return value.strip()
 
     @staticmethod
-    def _difference(invoice_amount: float | None, statement_amount: float | None) -> float | None:
+    def _difference(
+        invoice_amount: float | None,
+        statement_amount: float | None,
+    ) -> float | None:
         if invoice_amount is None or statement_amount is None:
             return None
         return round(invoice_amount - statement_amount, 2)
+
+    @staticmethod
+    def _transaction_total(
+        transactions: list[tuple[NormalizedRecord, APTransaction]],
+    ) -> float:
+        return round(sum(transaction.total or 0 for _, transaction in transactions), 2)
 
     @staticmethod
     def _count(summary: ReconciliationSummary) -> None:
