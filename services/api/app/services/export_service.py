@@ -4,7 +4,6 @@ from openpyxl import Workbook
 
 from services.api.app.models.normalized_record import NormalizedRecord
 
-
 EXPORT_HEADERS = [
     "Source File",
     "Document Type",
