@@ -25,7 +25,7 @@ class LocalStructuredExtractor:
     """
 
     _unit = re.compile(
-        r"(?i)\b(?:unit|apt|apartment)\s*#?\s*[:#-]?\s*([A-Za-z0-9-]+)"
+        r"(?i)\b(?:unit|apartment|apt)\b\s*#?\s*[:#-]?\s*([A-Za-z0-9-]+)"
     )
     _property = re.compile(r"(?im)^(?:property|property name|building)\s*:\s*(.+)$")
     _vendor = re.compile(r"(?im)^(?:vendor|vendor name)\s*:\s*(.+)$")
