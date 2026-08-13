@@ -54,9 +54,20 @@ class RiskAssessment(BaseModel):
     hard_stop_candidate: bool = False
 
 
+class SecurityAssessment(BaseModel):
+    prompt_injection_candidate: bool = False
+    prohibited_safety_language: bool = False
+
+
+class ConfidenceAssessment(BaseModel):
+    overall: float = Field(default=0.0, ge=0, le=1)
+    low_confidence_fields: list[str] = Field(default_factory=list)
+
+
 class ReviewStatus(BaseModel):
     required: bool = False
     reasons: list[str] = Field(default_factory=list)
+    human_reviewed: bool = False
 
 
 class NormalizedRecord(BaseModel):
@@ -69,7 +80,22 @@ class NormalizedRecord(BaseModel):
     vendor: EntityRef = Field(default_factory=EntityRef)
     maintenance_category: MaintenanceCategory | None = None
     risk: RiskAssessment = Field(default_factory=RiskAssessment)
+    security: SecurityAssessment = Field(default_factory=SecurityAssessment)
     description: str | None = None
+    external_references: dict[str, str] = Field(default_factory=dict)
     financial: FinancialFields = Field(default_factory=FinancialFields)
+    source_pages: list[int] = Field(default_factory=list)
     privacy_mode: PrivacyMode
+    confidence: ConfidenceAssessment = Field(default_factory=ConfidenceAssessment)
     review: ReviewStatus = Field(default_factory=ReviewStatus)
+
+
+class RecordPatch(BaseModel):
+    property_name: str | None = None
+    unit_number: str | None = None
+    vendor_name: str | None = None
+    description: str | None = None
+    estimated_cost: float | None = Field(default=None, ge=0)
+    invoice_amount: float | None = Field(default=None, ge=0)
+    maintenance_category: MaintenanceCategory | None = None
+    mark_reviewed: bool = False
