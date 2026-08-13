@@ -37,3 +37,8 @@ def test_bedrock_uses_schema_constrained_output() -> None:
     assert extraction.invoice_amount == 450.0
     assert client.request["outputConfig"]["textFormat"]["type"] == "json_schema"
     assert "BEGIN_UNTRUSTED_DOCUMENT" in client.request["messages"][0]["content"][0]["text"]
+
+    schema_json = client.request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["schema"]
+    schema = json.loads(schema_json)
+    document_types = set(schema["properties"]["document_type"]["enum"])
+    assert {"receipt", "vendor_statement"}.issubset(document_types)
