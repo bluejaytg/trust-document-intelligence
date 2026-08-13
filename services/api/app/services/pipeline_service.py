@@ -6,6 +6,9 @@ from services.api.app.config import settings
 from services.api.app.models.batch import BatchState
 from services.api.app.models.document import DocumentState, DocumentView, SourceDocument
 from services.api.app.security.auth import Principal
+from services.api.app.services.accounts_payable_extraction_service import (
+    AccountsPayableExtractionService,
+)
 from services.api.app.services.audit_service import audit_service
 from services.api.app.services.classification_service import DocumentClassificationService
 from services.api.app.services.duplicate_service import DuplicateService
@@ -22,6 +25,7 @@ class DocumentPipelineService:
         self.privacy = PrivacyService()
         self.classifier = DocumentClassificationService()
         self.extractor = LocalStructuredExtractor()
+        self.ap_extractor = AccountsPayableExtractionService()
 
     async def process_upload(
         self,
@@ -114,6 +118,7 @@ class DocumentPipelineService:
             page_texts=sanitized_pages,
             privacy_mode=batch.privacy_mode,
         )
+        record = self.ap_extractor.enrich(record, sanitized_pages)
         final_state = (
             DocumentState.REVIEW_REQUIRED
             if record.review.required

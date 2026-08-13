@@ -4,6 +4,10 @@ from services.api.app.models.document import DocumentType
 class DocumentClassificationService:
     def classify(self, text: str) -> DocumentType:
         lowered = text.lower()
+        if "statement" in lowered:
+            return DocumentType.VENDOR_STATEMENT
+        if "receipt" in lowered and "invoice" not in lowered:
+            return DocumentType.RECEIPT
         if "invoice" in lowered:
             return DocumentType.INVOICE
         if "vendor quote" in lowered or "quotation" in lowered or "estimate" in lowered:

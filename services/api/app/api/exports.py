@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 
 from services.api.app.security.auth import Principal, require_principal
 from services.api.app.services.export_service import export_service
+from services.api.app.services.reconciliation_service import reconciliation_service
 from services.api.app.services.repository import repository
 
 router = APIRouter(tags=["exports"])
@@ -38,4 +39,18 @@ def export_batch(
         content=export_service.to_xlsx(records),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{batch_id}.xlsx"'},
+    )
+
+
+@router.get("/batches/{batch_id}/reconciliation/export")
+def export_reconciliation(batch_id: UUID, principal: PrincipalDep) -> Response:
+    summary = reconciliation_service.build(batch_id, principal.tenant_id)
+    if summary is None:
+        raise HTTPException(status_code=404, detail="Batch not found")
+    return Response(
+        content=reconciliation_service.to_csv(summary),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="{batch_id}-reconciliation.csv"'
+        },
     )

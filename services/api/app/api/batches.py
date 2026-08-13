@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from services.api.app.models.accounts_payable import ReconciliationSummary
 from services.api.app.models.audit import AuditEvent
 from services.api.app.models.batch import Batch, BatchCreate
 from services.api.app.models.document import DocumentView
@@ -10,6 +11,7 @@ from services.api.app.models.normalized_record import NormalizedRecord
 from services.api.app.security.auth import Principal, require_principal
 from services.api.app.services.audit_service import audit_service
 from services.api.app.services.batch_service import batch_service
+from services.api.app.services.reconciliation_service import reconciliation_service
 from services.api.app.services.repository import repository
 from services.api.app.services.summary_service import BatchSummary, summary_service
 
@@ -54,6 +56,14 @@ def list_records(batch_id: UUID, principal: PrincipalDep) -> list[NormalizedReco
 @router.get("/{batch_id}/summary", response_model=BatchSummary)
 def get_summary(batch_id: UUID, principal: PrincipalDep) -> BatchSummary:
     summary = summary_service.build(batch_id, principal.tenant_id)
+    if summary is None:
+        raise HTTPException(status_code=404, detail="Batch not found")
+    return summary
+
+
+@router.get("/{batch_id}/reconciliation", response_model=ReconciliationSummary)
+def get_reconciliation(batch_id: UUID, principal: PrincipalDep) -> ReconciliationSummary:
+    summary = reconciliation_service.build(batch_id, principal.tenant_id)
     if summary is None:
         raise HTTPException(status_code=404, detail="Batch not found")
     return summary
