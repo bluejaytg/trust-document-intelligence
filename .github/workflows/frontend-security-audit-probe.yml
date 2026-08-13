@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: npm audit fix || true
       - name: Upgrade vulnerable frontend tooling
-        run: npm install --save-dev vite@latest @vitejs/plugin-react@latest eslint@latest @eslint/js@latest typescript-eslint@latest
+        run: npm install --save-dev vite@8 @vitejs/plugin-react@6 eslint@9 @eslint/js@9 typescript-eslint@8
       - name: Refresh patched transitive dependencies
         run: npm audit fix
       - name: Capture remediated audit
