@@ -3,7 +3,9 @@ from uuid import uuid4
 from services.api.app.models.document import DocumentType, SourceDocument
 from services.api.app.models.normalized_record import NormalizedRecord
 from services.api.app.models.privacy import PrivacyMode
-from services.api.app.services.accounts_payable_extraction_service import AccountsPayableExtractionService
+from services.api.app.services.accounts_payable_extraction_service import (
+    AccountsPayableExtractionService,
+)
 
 
 def make_record(document_type: DocumentType) -> NormalizedRecord:
@@ -18,8 +20,20 @@ def make_record(document_type: DocumentType) -> NormalizedRecord:
 def test_invoice_bundle_extracts_one_transaction_per_page() -> None:
     record = make_record(DocumentType.INVOICE)
     pages = [
-        "Example Builders Supply\nINVOICE\n2606-207298\nSOLD ON 6/1/2026\nCUSTOMER PO#: HECKLE\nInvoice Total of 10.96 due 07/10/2026.",
-        "Example Builders Supply\nINVOICE\n2606-207374\nSOLD ON 6/2/2026\nCUSTOMER PO#: GOODLETT\nInvoice Total of 32.91 due 07/10/2026.",
+        """Example Builders Supply
+INVOICE
+2606-207298
+SOLD ON 6/1/2026
+CUSTOMER PO#: HECKLE
+Invoice Total of 10.96 due 07/10/2026.
+""",
+        """Example Builders Supply
+INVOICE
+2606-207374
+SOLD ON 6/2/2026
+CUSTOMER PO#: GOODLETT
+Invoice Total of 32.91 due 07/10/2026.
+""",
     ]
 
     AccountsPayableExtractionService().enrich(record, pages)
@@ -38,7 +52,11 @@ def test_invoice_bundle_extracts_one_transaction_per_page() -> None:
 
 def test_statement_extracts_two_common_vendor_row_formats() -> None:
     record = make_record(DocumentType.VENDOR_STATEMENT)
-    text = "Example Paint Inc\nSTATEMENT\n006135488 04/29/26 MEVIDEER 20.63 20.63 006135488 20.63 ___\n005079101 05/01/26 . 48.51 69.14 005079101 48.51 ___"
+    text = """Example Paint Inc
+STATEMENT
+006135488 04/29/26 MEVIDEER 20.63 20.63 006135488 20.63 ___
+005079101 05/01/26 . 48.51 69.14 005079101 48.51 ___
+"""
 
     AccountsPayableExtractionService().enrich(record, [text])
 
