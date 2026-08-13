@@ -27,11 +27,18 @@ jobs:
       - name: Capture baseline audit
         shell: bash
         run: npm audit --json > audit-before.json || true
-      - name: Apply forced audit remediation on probe branch
-        run: npm audit fix --force
+      - name: Apply non-breaking audit fixes
+        shell: bash
+        run: npm audit fix || true
+      - name: Upgrade vulnerable frontend tooling
+        run: npm install --save-dev vite@latest @vitejs/plugin-react@latest eslint@latest @eslint/js@latest typescript-eslint@latest
+      - name: Refresh patched transitive dependencies
+        run: npm audit fix
       - name: Capture remediated audit
         shell: bash
         run: npm audit --json > audit-after.json || true
+      - name: Require clean high-severity audit
+        run: npm audit --audit-level=high
       - name: Verify remediated frontend
         run: |
           npm run lint
