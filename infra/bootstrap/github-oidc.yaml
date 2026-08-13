@@ -85,6 +85,8 @@ Resources:
                   - logs:*
                   - kms:*
                   - iam:GetRole
+                  - iam:ListRolePolicies
+                  - iam:ListAttachedRolePolicies
                   - iam:CreateRole
                   - iam:DeleteRole
                   - iam:UpdateAssumeRolePolicy
