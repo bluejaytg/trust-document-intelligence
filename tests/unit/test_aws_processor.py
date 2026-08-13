@@ -28,15 +28,18 @@ class FakeS3:
 
 
 class FakeTextract:
-    def __init__(self):
+    def __init__(self, pages=None):
         self.starts = 0
+        self.pages = pages or [
+            "Email jane@example.com\nProperty: Oak Ridge\nUnit: 204\nTotal: $450"
+        ]
 
     def start(self, **kwargs):
         self.starts += 1
         return "textract-1"
 
     def get_page_texts(self, job_id):
-        return ["Email jane@example.com\nProperty: Oak Ridge\nUnit: 204\nTotal: $450"]
+        return self.pages
 
 
 class FakeSanitizer:
@@ -50,19 +53,20 @@ class FakeSanitizer:
 
 
 class FakeExtractor:
-    def __init__(self):
+    def __init__(self, document_type="invoice"):
         self.received_text = None
+        self.document_type = document_type
 
     def extract(self, *, text, document_type):
         self.received_text = text
         return BedrockExtraction(
-            document_type="invoice",
-            property_name="Oak Ridge",
-            unit_number="204",
+            document_type=self.document_type,
+            property_name="Oak Ridge" if self.document_type == "invoice" else None,
+            unit_number="204" if self.document_type == "invoice" else None,
             vendor_name="ABC Plumbing",
-            maintenance_category="plumbing",
-            description="Repair",
-            invoice_amount=450.0,
+            maintenance_category="plumbing" if self.document_type == "invoice" else None,
+            description="Repair" if self.document_type == "invoice" else None,
+            invoice_amount=450.0 if self.document_type == "invoice" else None,
             confidence=0.95,
             source_pages=[1],
         )
@@ -126,13 +130,14 @@ def _record(batch_id, document_id):
     }
 
 
-def _processor(state=None, extractor=None):
+def _processor(state=None, extractor=None, textract=None):
     state = state or FakeState()
     extractor = extractor or FakeExtractor()
+    textract = textract or FakeTextract()
     return (
         AwsDocumentProcessor(
             s3_client=FakeS3(),
-            textract=FakeTextract(),
+            textract=textract,
             sanitizer=FakeSanitizer(),
             extractor=extractor,
             state=state,
@@ -167,6 +172,33 @@ def test_completion_sanitizes_before_extractor_and_persists_record() -> None:
     assert "jane@example.com" not in extractor.received_text
     assert "[EMAIL]" in extractor.received_text
     assert state.record.financial.invoice_amount == 450.0
+    assert state.jobs[document_id].state is CloudJobState.COMPLETED
+
+
+def test_completion_enriches_vendor_statement_before_persisting() -> None:
+    statement_text = (
+        "Example Builders Supply\n"
+        "STATEMENT\n"
+        "06/01/26 0 Invoice DEMO-001 PROPERTY A 10.96 10.96"
+    )
+    processor, state, _ = _processor(
+        extractor=FakeExtractor(document_type="vendor_statement"),
+        textract=FakeTextract([statement_text]),
+    )
+    batch_id = uuid4()
+    document_id = uuid4()
+    processor.start_from_s3_event(_record(batch_id, document_id))
+    processor.complete_textract_message(
+        {"JobId": "textract-1", "Status": "SUCCEEDED"},
+        lease_owner="owner",
+    )
+
+    assert state.record.document_type.value == "vendor_statement"
+    assert len(state.record.accounts_payable.statement_entries) == 1
+    entry = state.record.accounts_payable.statement_entries[0]
+    assert entry.invoice_number == "DEMO-001"
+    assert entry.job_reference == "PROPERTY A"
+    assert entry.total == 10.96
     assert state.jobs[document_id].state is CloudJobState.COMPLETED
 
 
