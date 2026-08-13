@@ -1,6 +1,6 @@
 # T.R.U.S.T. Document Intelligence
 
-Privacy-aware property operations document intelligence for batch PDF intake, OCR, sanitization, structured extraction, review, export, and downstream T.R.U.S.T. handoff.
+Privacy-aware property operations document intelligence for batch PDF intake, sanitization, structured extraction, review, export, and downstream T.R.U.S.T. handoff.
 
 ## Why this exists
 
@@ -8,21 +8,25 @@ Property operations data is often trapped in invoices, vendor quotes, work order
 
 **Document Intelligence perceives and structures. T.R.U.S.T. decides and executes.**
 
-## V1 demo flow
+## Current feature: local document-processing pipeline
 
 ```text
-Upload 1-20 PDFs
-  -> duplicate detection
+Authenticated caller
+  -> create batch
+  -> upload 1-20 PDFs
+  -> strict PDF validation
+  -> SHA-256 duplicate detection
+  -> text extraction
+  -> privacy sanitization
   -> document classification
-  -> OCR/text extraction
-  -> optional privacy sanitization
-  -> structured extraction
-  -> schema validation
-  -> confidence/review flags
-  -> review table
+  -> deterministic local extraction
+  -> normalized record + confidence/review flags
+  -> review/correction
+  -> summary
   -> Excel/CSV export
-  -> T.R.U.S.T. next-step handoff
 ```
+
+The local extractor is intentionally deterministic and replaceable. The AWS milestone swaps in Textract/Comprehend/Bedrock without changing the normalized contract.
 
 ## V1 product guardrails
 
@@ -30,66 +34,67 @@ Upload 1-20 PDFs
 - Up to 10 MB per document
 - Up to 25 pages per document
 - Up to 100 total pages per batch
-- 3-5 documents processed concurrently in production
 - Supported document types: invoice, vendor quote, work order, resident request, inspection report, unknown
-
-These are product guardrails, not architectural limits.
 
 ## Privacy modes
 
 - `standard`: retain operational fields as extracted.
-- `sanitized`: preserve operational context while masking sensitive resident identifiers before generative extraction.
-- `maximum`: aggressively replace identifying values with aliases/placeholders.
+- `sanitized`: redact configured sensitive resident identifiers before structured extraction.
+- `maximum`: apply the sanitized rules plus aggressive resident/address aliasing.
 
-Sensitive customer documents must never be committed to this repository.
+## Zero Trust posture
 
-## Repository layout
+The local/demo API requires authentication for all document data endpoints. Tenant scope is derived from the authenticated principal rather than request data. Uploads are validated and bounded, raw document text is excluded from audit events, document instructions are treated as untrusted data, and extraction cannot authorize spend or dispatch.
 
-```text
-apps/web/                  Bolt/React client handoff
-services/api/              FastAPI application and domain services
-contracts/                 JSON contracts for normalized output and TRUST handoff
-infra/terraform/           AWS infrastructure placeholders
-tests/                     Unit and integration tests
-docs/                      Architecture, privacy, data model, and demo documentation
-samples/sanitized/         Safe synthetic/sanitized examples only
-scripts/                   Local development utilities
-```
+See `docs/ZERO_TRUST.md`.
 
-## Local API setup
+## Local setup
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\\Scripts\\activate
 pip install -e '.[dev]'
+cp .env.example .env
+```
+
+Set a local API key in `.env`:
+
+```text
+DEMO_API_KEY=choose-a-local-secret
+```
+
+Run:
+
+```bash
 uvicorn services.api.app.main:app --reload
 ```
 
-Then open `http://localhost:8000/docs`.
+Swagger: `http://localhost:8000/docs`
 
-## Current API scaffold
+Pass the key on protected routes:
+
+```text
+X-API-Key: choose-a-local-secret
+```
+
+## API
 
 - `GET /health`
 - `POST /v1/batches`
 - `GET /v1/batches/{batch_id}`
+- `POST /v1/batches/{batch_id}/documents`
+- `GET /v1/batches/{batch_id}/documents`
+- `GET /v1/batches/{batch_id}/records`
+- `GET /v1/batches/{batch_id}/summary`
+- `GET /v1/batches/{batch_id}/audit`
+- `PATCH /v1/records/{document_id}`
+- `GET /v1/batches/{batch_id}/export?format=xlsx`
+- `GET /v1/batches/{batch_id}/export?format=csv`
 
-The initial scaffold intentionally uses mock/local boundaries. AWS S3, Textract, Comprehend, Bedrock, SQS, DynamoDB, and T.R.U.S.T. adapters are isolated behind integration modules so they can be connected without changing the core contracts.
+## Important AWS note
 
-## Target AWS flow
-
-```text
-UI -> S3 -> queue -> worker
-                 |-> Textract
-                 |-> privacy layer
-                 |-> Bedrock
-                 |-> schema validation
-                 -> normalized record -> review/export
-```
+Text-based PDFs are parsed locally in this feature. Scanned/image-only PDFs are deliberately marked `ocr_required` rather than guessed. Textract becomes the OCR implementation in the AWS feature.
 
 ## Separation from `trust-engine-monorepo`
 
-This repository may identify a candidate risk category or normalize a document into a T.R.U.S.T.-compatible handoff contract. It must not own spend authorization, approval tiers, hard-stop authorization, vendor dispatch, or invoice approval decisions. Those remain in the T.R.U.S.T. execution engine.
-
-## Status
-
-Initial architecture scaffold. No production AWS credentials, customer documents, or live PMS execution are included.
+This repository may nominate a risk category and produce a T.R.U.S.T.-compatible handoff contract. It does not own approval thresholds, hard-stop authorization, vendor dispatch, or invoice approval. Those remain in the T.R.U.S.T. execution engine.

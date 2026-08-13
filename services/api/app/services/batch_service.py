@@ -1,21 +1,17 @@
 from uuid import UUID
 
 from services.api.app.models.batch import Batch, BatchCreate
+from services.api.app.services.repository import repository
 
 
-class InMemoryBatchService:
-    """Local scaffold. Replace with DynamoDB repository in the AWS milestone."""
-
-    def __init__(self) -> None:
-        self._batches: dict[UUID, Batch] = {}
-
-    def create(self, payload: BatchCreate) -> Batch:
-        batch = Batch(privacy_mode=payload.privacy_mode)
-        self._batches[batch.batch_id] = batch
+class BatchService:
+    def create(self, payload: BatchCreate, *, tenant_id: str) -> Batch:
+        batch = Batch(privacy_mode=payload.privacy_mode, tenant_id=tenant_id)
+        repository.put_batch(batch)
         return batch
 
-    def get(self, batch_id: UUID) -> Batch | None:
-        return self._batches.get(batch_id)
+    def get(self, batch_id: UUID, *, tenant_id: str) -> Batch | None:
+        return repository.get_batch(batch_id, tenant_id)
 
 
-batch_service = InMemoryBatchService()
+batch_service = BatchService()

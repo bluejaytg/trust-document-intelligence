@@ -1,6 +1,9 @@
 from enum import StrEnum
+from uuid import UUID
 
 from pydantic import BaseModel, Field
+
+from services.api.app.models.privacy import PrivacyMode
 
 
 class DocumentType(StrEnum):
@@ -28,6 +31,18 @@ class DocumentState(StrEnum):
 
 
 class SourceDocument(BaseModel):
-    filename: str = Field(min_length=1)
+    filename: str = Field(min_length=1, max_length=160)
     page_count: int | None = Field(default=None, ge=1)
     sha256: str | None = None
+
+
+class DocumentView(BaseModel):
+    document_id: UUID
+    batch_id: UUID
+    state: DocumentState
+    source: SourceDocument
+    document_type: DocumentType = DocumentType.UNKNOWN
+    privacy_mode: PrivacyMode
+    duplicate_of: UUID | None = None
+    review_required: bool = False
+    review_reasons: list[str] = Field(default_factory=list)

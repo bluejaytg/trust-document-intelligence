@@ -6,8 +6,11 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_env: str = "development"
-    aws_region: str = "us-east-1"
+    auth_required: bool = True
+    demo_api_key: str | None = None
+    demo_tenant_id: str = "demo-tenant"
 
+    aws_region: str = "us-east-1"
     textract_enabled: bool = False
     comprehend_enabled: bool = False
     bedrock_enabled: bool = False
