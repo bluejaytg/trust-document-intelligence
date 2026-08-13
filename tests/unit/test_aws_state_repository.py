@@ -61,7 +61,11 @@ class FakeTable:
             lease_busy = item.get("leaseUntil", 0) >= values[":now"]
             if item["state"] not in allowed or lease_busy:
                 raise ConditionalCheckFailedException()
-        if ConditionExpression == "leaseOwner = :owner" and item.get("leaseOwner") != values[":owner"]:
+        owner_mismatch = (
+            ConditionExpression == "leaseOwner = :owner"
+            and item.get("leaseOwner") != values[":owner"]
+        )
+        if owner_mismatch:
             raise ConditionalCheckFailedException()
 
         if UpdateExpression.startswith("SET leaseOwner"):
