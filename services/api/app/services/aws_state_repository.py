@@ -75,7 +75,9 @@ class AwsStateRepository:
         try:
             self.table.update_item(
                 Key={"pk": self._pk(job.tenant_id), "sk": self._doc_sk(job.document_id)},
-                UpdateExpression="SET leaseOwner = :owner, leaseUntil = :until, updatedAt = :updated",
+                UpdateExpression=(
+                    "SET leaseOwner = :owner, leaseUntil = :until, updatedAt = :updated"
+                ),
                 ConditionExpression=(
                     "#state IN (:textract, :sanitizing, :extracting) AND "
                     "(attribute_not_exists(leaseUntil) OR leaseUntil < :now)"

@@ -160,7 +160,10 @@ def test_completion_sanitizes_before_extractor_and_persists_record() -> None:
     batch_id = uuid4()
     document_id = uuid4()
     processor.start_from_s3_event(_record(batch_id, document_id))
-    processor.complete_textract_message({"JobId": "textract-1", "Status": "SUCCEEDED"}, lease_owner="owner")
+    processor.complete_textract_message(
+        {"JobId": "textract-1", "Status": "SUCCEEDED"},
+        lease_owner="owner",
+    )
     assert "jane@example.com" not in extractor.received_text
     assert "[EMAIL]" in extractor.received_text
     assert state.record.financial.invoice_amount == 450.0
@@ -181,7 +184,10 @@ def test_completion_duplicate_delivery_is_noop_after_terminal_state() -> None:
         textract_job_id="textract-1",
     )
     state.textract_job = job
-    processor.complete_textract_message({"JobId": "textract-1", "Status": "SUCCEEDED"}, lease_owner="owner")
+    processor.complete_textract_message(
+        {"JobId": "textract-1", "Status": "SUCCEEDED"},
+        lease_owner="owner",
+    )
     assert extractor.received_text is None
 
 
