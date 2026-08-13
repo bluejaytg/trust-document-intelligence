@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bluejaytg.com/schemas/trust-document-intelligence/trust-handoff.schema.json",
+  "title": "T.R.U.S.T. Document Handoff",
+  "type": "object",
+  "required": ["source_system", "document_id", "document_type", "review"],
+  "properties": {
+    "source_system": {"const": "trust_document_intelligence"},
+    "document_id": {"type": "string"},
+    "document_type": {"type": "string"},
+    "maintenance_category": {"type": ["string", "null"]},
+    "description": {"type": ["string", "null"]},
+    "risk_candidate": {"type": "object"},
+    "financial": {"type": "object"},
+    "review": {"type": "object"}
+  }
+}
