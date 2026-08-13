@@ -11,10 +11,20 @@ class Settings(BaseSettings):
     demo_tenant_id: str = "demo-tenant"
 
     aws_region: str = "us-east-1"
+    aws_processing_enabled: bool = False
+    document_bucket: str | None = None
+    state_table: str | None = None
+    intake_queue_url: str | None = None
+    textract_completion_queue_url: str | None = None
+    textract_sns_topic_arn: str | None = None
+    textract_publish_role_arn: str | None = None
+    document_kms_key_arn: str | None = None
+
     textract_enabled: bool = False
     comprehend_enabled: bool = False
     bedrock_enabled: bool = False
     bedrock_model_id: str | None = None
+    pii_score_threshold: float = Field(default=0.80, ge=0, le=1)
 
     max_batch_documents: int = Field(default=20, ge=1)
     max_document_mb: int = Field(default=10, ge=1)

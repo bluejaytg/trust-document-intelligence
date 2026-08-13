@@ -1,0 +1,67 @@
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from services.api.app.config import settings
+from services.api.app.integrations.aws.s3 import AwsS3ObjectStorage
+from services.api.app.security.auth import Principal, require_principal
+from services.api.app.services.repository import repository
+
+router = APIRouter(prefix="/batches", tags=["uploads"])
+PrincipalDependency = Annotated[Principal, Depends(require_principal)]
+
+
+class UploadIntentRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=160)
+    content_type: str = "application/pdf"
+
+
+class UploadIntentResponse(BaseModel):
+    document_id: UUID
+    object_key: str
+    upload_url: str
+    required_headers: dict[str, str]
+    expires_in_seconds: int
+
+
+@router.post("/{batch_id}/uploads", response_model=UploadIntentResponse)
+def create_upload_intent(
+    batch_id: UUID,
+    payload: UploadIntentRequest,
+    principal: PrincipalDependency,
+) -> UploadIntentResponse:
+    batch = repository.get_batch(batch_id, principal.tenant_id)
+    if batch is None:
+        raise HTTPException(status_code=404, detail="Batch not found")
+    if payload.content_type != "application/pdf" or not payload.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=422, detail="Only PDF uploads are accepted")
+    if not settings.aws_processing_enabled:
+        raise HTTPException(status_code=503, detail="AWS document processing is not enabled")
+    if not settings.document_bucket or not settings.document_kms_key_arn:
+        raise HTTPException(status_code=503, detail="AWS upload storage is not configured")
+
+    import boto3
+
+    document_id = uuid4()
+    storage = AwsS3ObjectStorage(
+        boto3.client("s3", region_name=settings.aws_region),
+        bucket=settings.document_bucket,
+        kms_key_arn=settings.document_kms_key_arn,
+    )
+    intent = storage.create_upload_url(
+        tenant_id=principal.tenant_id,
+        batch_id=batch_id,
+        document_id=document_id,
+        filename=payload.filename,
+        privacy_mode=batch.privacy_mode,
+        content_type=payload.content_type,
+    )
+    return UploadIntentResponse(
+        document_id=document_id,
+        object_key=intent.object_key,
+        upload_url=intent.url,
+        required_headers=intent.required_headers,
+        expires_in_seconds=900,
+    )

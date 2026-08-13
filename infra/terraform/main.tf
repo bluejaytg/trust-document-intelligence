@@ -1,11 +1,23 @@
 provider "aws" {
   region = var.aws_region
+
+  default_tags {
+    tags = {
+      Project     = "trust-document-intelligence"
+      Environment = var.environment
+      ManagedBy   = "terraform"
+    }
+  }
 }
+
+data "aws_caller_identity" "current" {}
+data "aws_region" "current" {}
 
 locals {
   name_prefix = "trust-document-intelligence-${var.environment}"
+  bucket_name = "${local.name_prefix}-${data.aws_caller_identity.current.account_id}-${var.aws_region}"
+  bedrock_invoke_resources = [
+    for arn in split(",", var.bedrock_invoke_resources_csv) : trimspace(arn)
+    if trimspace(arn) != ""
+  ]
 }
-
-# Infrastructure is intentionally added in the AWS processing milestone.
-# Planned resources: S3 document bucket, SQS queue/DLQ, DynamoDB batch/document
-# tables, processing compute, IAM, logging, and secrets/configuration boundaries.

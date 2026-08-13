@@ -1,0 +1,89 @@
+name: AWS Document Processing Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: Terraform command
+        required: true
+        type: choice
+        options: [plan, apply]
+        default: plan
+      environment:
+        description: Deployment environment
+        required: true
+        default: dev
+      bedrock_model_id:
+        description: Bedrock model or inference profile ID/ARN
+        required: true
+      bedrock_invoke_resources_csv:
+        description: Comma-separated exact Bedrock inference/profile/model ARNs allowed by IAM
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: trust-document-intelligence-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - uses: actions/checkout@v6.0.2
+
+      - uses: actions/setup-python@v6.2.0
+        with:
+          python-version: '3.14'
+          cache: pip
+
+      - name: Build Lambda package
+        run: |
+          rm -rf build/runtime build/document-runtime.zip
+          mkdir -p build/runtime
+          python -m pip install --target build/runtime '.[aws]'
+          cp -R services build/runtime/services
+          cd build/runtime
+          zip -qr ../document-runtime.zip .
+
+      - name: Test packaged runtime imports
+        run: PYTHONPATH=build/runtime python -c "import services.aws_runtime.intake_handler; import services.aws_runtime.completion_handler"
+
+      - uses: aws-actions/configure-aws-credentials@v6.2.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+          role-session-name: trust-document-intelligence-${{ github.run_id }}
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+
+      - name: Terraform init
+        run: |
+          terraform -chdir=infra/terraform init \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=trust-document-intelligence/${{ inputs.environment }}/terraform.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION || 'us-east-1' }}" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+
+      - name: Terraform validate
+        run: terraform -chdir=infra/terraform validate
+
+      - name: Terraform plan
+        run: |
+          HASH=$(openssl dgst -sha256 -binary build/document-runtime.zip | openssl base64 -A)
+          terraform -chdir=infra/terraform plan \
+            -var="environment=${{ inputs.environment }}" \
+            -var="lambda_zip_path=${GITHUB_WORKSPACE}/build/document-runtime.zip" \
+            -var="lambda_source_code_hash=${HASH}" \
+            -var="bedrock_model_id=${{ inputs.bedrock_model_id }}" \
+            -var="bedrock_invoke_resources_csv=${{ inputs.bedrock_invoke_resources_csv }}" \
+            -out=tfplan
+
+      - name: Terraform apply
+        if: inputs.command == 'apply'
+        run: terraform -chdir=infra/terraform apply -auto-approve tfplan
