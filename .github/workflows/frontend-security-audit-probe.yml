@@ -1,0 +1,54 @@
+name: Frontend Security Audit Probe
+
+on:
+  push:
+    branches:
+      - tmp/security-audit-probe
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: actions/setup-node@v5.0.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install baseline dependencies
+        run: npm ci
+      - name: Capture baseline audit
+        shell: bash
+        run: npm audit --json > audit-before.json || true
+      - name: Apply forced audit remediation on probe branch
+        run: npm audit fix --force
+      - name: Capture remediated audit
+        shell: bash
+        run: npm audit --json > audit-after.json || true
+      - name: Verify remediated frontend
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Record dependency diff
+        shell: bash
+        run: git diff -- package.json package-lock.json > dependency-diff.patch
+      - uses: actions/upload-artifact@v4.6.2
+        if: always()
+        with:
+          name: frontend-security-audit-probe
+          path: |
+            apps/web/package.json
+            apps/web/package-lock.json
+            apps/web/audit-before.json
+            apps/web/audit-after.json
+            apps/web/dependency-diff.patch
+          if-no-files-found: error
