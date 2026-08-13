@@ -1,153 +1,255 @@
 # T.R.U.S.T. Document Intelligence
 
-Privacy-aware property operations document intelligence for batch PDF intake, sanitization, structured extraction, review, export, and download.
+Privacy-aware document intelligence for property operations.
+
+> **Document Intelligence perceives and structures. T.R.U.S.T. decides and executes.**
+
+## Current State
+
+This repository now contains:
+
+- **FastAPI backend** (`services/api/`) for batch/document processing, normalization, review, audit, and export.
+- **React + TypeScript UI** (`apps/web/`) for upload, batch monitoring, review, correction, audit, and CSV/XLSX export.
+- **Local processing mode** that works without AWS.
+- **AWS-ready processing code and Terraform** for S3, SQS, SNS, Textract, Comprehend, Bedrock, DynamoDB, Lambda, KMS, and least-privilege IAM.
+- **CI validation** for Python 3.11/3.12, Terraform, and the frontend.
+
+**AWS account deployment is intentionally deferred.** The cloud implementation is in the codebase, while local mode remains the default development path.
+
+## Responsibility Boundary
+
+Document Intelligence owns ingestion, duplicate detection, OCR orchestration, privacy sanitization, classification, structured extraction, validation, normalized records, review flags, human correction, audit events, and export.
+
+It does **not** own spend authorization, approval tiers, hard-stop authorization, AppFolio/Yardi execution, vendor dispatch, or invoice approval decisions. Those deterministic decisions belong to the separate T.R.U.S.T. Engine.
 
 ## Architecture
 
-This repository contains:
+### Local Flow
 
-- **Backend** (`services/api/`): FastAPI service (T.R.U.S.T. Document Intelligence API v0.3.0) handling document processing, normalization, security analysis, risk classification, tenant isolation, authoritative state, audit, and exports.
-- **Frontend** (`apps/web/`): React + TypeScript + Vite web application providing the operational UI for the T.R.U.S.T. system.
+```text
+Authenticated caller
+  → Create batch
+  → Upload PDF(s)
+  → Validate + fingerprint
+  → Duplicate detection
+  → Extract text
+  → Privacy sanitization
+  → Classification + structured extraction
+  → Normalized record
+  → Confidence / risk / security flags
+  → Human review
+  → CSV/XLSX export
+```
 
-The frontend is a client of T.R.U.S.T. — it handles presentation, user interaction, review, correction, upload, download, and visibility. The backend owns document processing, normalization, security analysis, risk classification, tenant isolation, authoritative state, audit, and exports.
+### AWS Flow
 
-## Frontend
+```text
+Authenticated caller
+  → Presigned S3 upload
+  → SQS intake
+  → Intake Lambda
+  → Async Textract
+  → SNS completion metadata
+  → SQS completion
+  → Completion Lambda
+  → Comprehend privacy redaction
+  → Bedrock structured extraction
+  → Schema validation
+  → DynamoDB
+  → Review / export / future T.R.U.S.T. handoff
+```
 
-### Location
+Each PDF is an independent processing job. A batch is an aggregation boundary, not one large model prompt.
 
-The frontend application lives in `apps/web/`.
+## Zero Trust Design
 
-### Tech Stack
+Key controls include:
 
-- React 18
-- TypeScript
-- Vite
-- Tailwind CSS
-- React Router
-- TanStack Query (server-state management)
-- Vitest + React Testing Library (tests)
-- lucide-react (icons)
+- deny-by-default access on data-bearing APIs;
+- server-derived tenant identity;
+- tenant-scoped reads and writes;
+- strict PDF filename, MIME, signature, size, and page validation;
+- SHA-256 duplicate detection;
+- document content treated as untrusted data;
+- prompt-injection-like instructions surfaced as security flags;
+- privacy sanitization before generative extraction when required;
+- no invented external-system identifiers;
+- risk extraction separated from operational authorization;
+- audit events that exclude raw PDF text;
+- explicit human correction and review;
+- split AWS runtime roles by responsibility;
+- private encrypted cloud storage and durable queue/state handling;
+- GitHub OIDC-based AWS deployment.
 
-### Local Setup
+See `docs/ZERO_TRUST.md` for deeper design notes.
 
-1. Navigate to the frontend directory:
-   ```bash
-   cd apps/web
-   ```
+## Supported Document Types
 
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
+- `invoice`
+- `vendor_quote`
+- `work_order`
+- `resident_request`
+- `inspection_report`
+- `unknown`
 
-3. Copy the environment file:
-   ```bash
-   cp .env.example .env
-   ```
+Unknown or incomplete records fail into review rather than being silently treated as authoritative.
 
-4. Edit `.env` to point to your backend:
-   ```
-   VITE_API_BASE_URL=http://localhost:8000
-   VITE_API_KEY=
-   VITE_UPLOAD_MODE=local
-   ```
+## Repository Layout
 
-5. Start the dev server:
-   ```bash
-   npm run dev
-   ```
+```text
+apps/web/                 React + TypeScript frontend
+services/api/             FastAPI backend
+services/api/app/aws/     AWS adapters and orchestration
+infra/                    Terraform and AWS bootstrap files
+docs/                     Architecture/security notes
+tests/                    Backend tests
+.github/workflows/        CI/deployment workflows
+```
 
-### Environment Variables
+## Backend Quick Start
 
-| Variable | Description | Default |
-|----------|-------------|--------|
-| `VITE_API_BASE_URL` | Base URL of the FastAPI backend. **Required.** | `http://localhost:8000` |
-| `VITE_API_KEY` | Optional API key sent as `X-API-Key` header. | (empty) |
-| `VITE_UPLOAD_MODE` | Upload mode: `local` (direct document upload) or `aws` (presigned S3 upload). | `local` |
-
-### Running the Backend
-
-The frontend requires the FastAPI backend to be running. From the repository root:
+Python 3.11+ is required.
 
 ```bash
 python -m pip install -e '.[dev,aws]'
 uvicorn services.api.app.main:app --reload --port 8000
 ```
 
-### Running the Frontend
+Health endpoint:
+
+```text
+GET /health
+```
+
+The backend package version is currently `0.3.0`.
+
+## Core API
+
+Business endpoints use `/v1`.
+
+```text
+POST  /v1/batches
+GET   /v1/batches/{batch_id}
+POST  /v1/batches/{batch_id}/documents
+GET   /v1/batches/{batch_id}/documents
+GET   /v1/batches/{batch_id}/records
+GET   /v1/batches/{batch_id}/summary
+GET   /v1/batches/{batch_id}/audit
+PATCH /v1/records/{document_id}
+GET   /v1/batches/{batch_id}/export?format=xlsx
+GET   /v1/batches/{batch_id}/export?format=csv
+POST  /v1/batches/{batch_id}/uploads
+```
+
+`POST /v1/batches/{batch_id}/uploads` is the AWS presigned-upload contract and is only used when AWS mode is enabled.
+
+## Frontend Quick Start
 
 ```bash
 cd apps/web
-npm install
+cp .env.example .env
+npm ci
 npm run dev
 ```
 
-The frontend will be available at `http://localhost:5173`.
+Default local environment:
 
-### Frontend Scripts
+```text
+VITE_API_BASE_URL=http://localhost:8000
+VITE_API_KEY=
+VITE_UPLOAD_MODE=local
+```
 
-| Script | Description |
-|--------|------------|
-| `npm run dev` | Start the Vite dev server |
-| `npm run build` | Production build |
-| `npm run lint` | Run ESLint |
-| `npm run typecheck` | TypeScript type checking |
-| `npm test` | Run tests (Vitest) |
-| `npm run test:watch` | Run tests in watch mode |
+The frontend normally runs at `http://localhost:5173`.
 
-### Upload Modes
+### Frontend Commands
 
-#### Local Mode (Default)
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
 
-Documents are uploaded directly to the backend via `POST /v1/batches/{batch_id}/documents` using `multipart/form-data`. This is the default mode and works without any AWS configuration.
+## Upload Modes
 
-#### AWS Mode (Future)
+### Local — Default
 
-When `VITE_UPLOAD_MODE=aws` is set, the frontend uses the presigned URL upload flow:
-1. Request an upload intent from `POST /v1/batches/{batch_id}/uploads`
-2. PUT the PDF directly to the returned S3 presigned URL
-3. Include the returned `required_headers`
-4. Backend processes the document asynchronously
+```text
+VITE_UPLOAD_MODE=local
+```
 
-AWS mode requires the backend to have AWS processing enabled and storage configured. **AWS deployment is intentionally deferred** — the frontend architecture supports it but defaults to local mode.
+PDFs are uploaded individually to:
 
-### API Integration Design
+```text
+POST /v1/batches/{batch_id}/documents
+```
 
-The frontend uses a centralized API client (`src/api/client.ts`) that:
-- Reads `VITE_API_BASE_URL` from environment
-- Sends `X-API-Key` header if `VITE_API_KEY` is configured
-- Never sends `tenant_id` — the backend derives tenant identity from the authenticated principal
-- Handles HTTP errors (400, 401, 404, 422, 500, 503) with user-friendly messages
-- Uses TanStack Query for server-state caching, polling, and invalidation
+using `multipart/form-data`.
 
-The upload service (`src/services/uploadService.ts`) provides an abstraction that can switch between `local` and `aws` modes via `VITE_UPLOAD_MODE` without redesigning the application.
+### AWS — Deployment Deferred
 
-### Backend Connection Status
+```text
+VITE_UPLOAD_MODE=aws
+```
 
-The top bar displays a connection indicator that polls the backend health endpoint (`/health`) every 30 seconds. It shows "Backend Connected" or "Backend Unavailable" without continuously hammering the server.
+The UI requests an upload intent from `/v1/batches/{batch_id}/uploads`, uploads the PDF to the returned short-lived S3 URL, and lets the backend cloud pipeline process it asynchronously.
 
-### Privacy and Security
+## Human Review
 
-- Extracted document descriptions and content are treated as untrusted text — the UI never uses `dangerouslySetInnerHTML`
-- Risk hard-stop candidates are visually prominent with red borders and clear warning language
-- Security flags (prompt injection, prohibited safety language) surface amber warnings
-- The UI does not implement authorization rules — T.R.U.S.T. authorization belongs to backend deterministic services
+The review UI can correct backend-supported fields including property, unit, vendor, description, estimated cost, invoice amount, maintenance category, and reviewed status.
 
-## AWS Boundary
+The UI does not implement authorization policy. It presents and corrects document intelligence results while the backend remains authoritative.
 
-AWS deployment is **intentionally deferred**. This frontend feature does not provision:
-- S3, Lambda, Textract, Comprehend, Bedrock, SQS, SNS, DynamoDB, IAM, API Gateway, CloudFront, or Cognito
+## Export
 
-The frontend contains the AWS upload adapter but defaults to `VITE_UPLOAD_MODE=local`. AWS configuration will be done separately.
+CSV and XLSX are generated by the backend. Spreadsheet values are sanitized to reduce formula-injection risk.
 
 ## CI
 
-The GitHub Actions workflow runs three jobs:
+GitHub Actions validates four areas:
 
-1. **Python** (3.11, 3.12): Lint + test the backend
-2. **Terraform Static**: Format check + validate infrastructure
-3. **Frontend**: Lint + typecheck + test + build the web application
+1. **Python 3.11** — install, lint, tests
+2. **Python 3.12** — install, lint, tests
+3. **Terraform Static** — format, init without backend, validate
+4. **Frontend** — Node 22, `npm ci`, lint, typecheck, tests, production build
 
-## Backend
+## AWS Deployment Status
 
-See `services/api/` for the FastAPI backend. The backend remains the system of record for all document processing, normalization, and authoritative state.
+AWS application code and infrastructure definitions are present, but account deployment is being completed later.
+
+Planned sequence:
+
+```text
+GitHub OIDC bootstrap
+  → repository deployment variables
+  → Terraform plan
+  → Terraform apply
+  → synthetic PDF smoke test
+  → S3 → Textract → Comprehend → Bedrock → DynamoDB validation
+```
+
+## Design Rules
+
+- Unknown values remain unknown.
+- External system IDs are never invented.
+- Privacy transformation happens before generative extraction when required.
+- Model output is schema-validated before becoming application state.
+- Risk candidates do not become authorization decisions.
+- Human corrections take precedence over extraction results.
+- AWS and PMS integrations remain replaceable adapters.
+- The UI is a client of the backend, not a second decision engine.
+
+## Relationship to T.R.U.S.T. Engine
+
+```text
+T.R.U.S.T. Document Intelligence
+        ↓
+Normalized DocumentPayload / WorkOrderInput
+        ↓
+T.R.U.S.T. Engine
+        ↓
+Deterministic authorization / execution / audit
+```
+
+This separation keeps probabilistic perception away from deterministic operational authorization.
