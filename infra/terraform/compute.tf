@@ -61,16 +61,15 @@ resource "aws_lambda_function" "completion" {
 }
 
 resource "aws_lambda_event_source_mapping" "intake" {
-  event_source_arn                   = aws_sqs_queue.intake.arn
-  function_name                      = aws_lambda_function.intake.arn
-  batch_size                         = 5
-  maximum_batching_window_in_seconds = 1
-  function_response_types            = ["ReportBatchItemFailures"]
+  event_source_arn        = aws_sqs_queue.intake.arn
+  function_name           = aws_lambda_function.intake.arn
+  batch_size              = 1
+  function_response_types = ["ReportBatchItemFailures"]
 }
 
 resource "aws_lambda_event_source_mapping" "completion" {
   event_source_arn        = aws_sqs_queue.completion.arn
   function_name           = aws_lambda_function.completion.arn
-  batch_size              = 5
+  batch_size              = 1
   function_response_types = ["ReportBatchItemFailures"]
 }

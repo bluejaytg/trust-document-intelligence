@@ -19,15 +19,22 @@ class AwsStateRepository:
         return f"DOC#{document_id}"
 
     def create_job_if_absent(self, job: CloudDocumentJob) -> bool:
-        item = self._job_item(job)
         try:
             self.table.put_item(
-                Item=item,
+                Item=self._job_item(job),
                 ConditionExpression="attribute_not_exists(pk) AND attribute_not_exists(sk)",
             )
             return True
         except self.table.meta.client.exceptions.ConditionalCheckFailedException:
             return False
+
+    def get_job(self, *, tenant_id: str, document_id: UUID) -> CloudDocumentJob | None:
+        response = self.table.get_item(
+            Key={"pk": self._pk(tenant_id), "sk": self._doc_sk(document_id)},
+            ConsistentRead=True,
+        )
+        item = response.get("Item")
+        return self._job_from_item(item) if item else None
 
     def claim_fingerprint(
         self, *, tenant_id: str, batch_id: UUID, sha256: str, document_id: UUID
@@ -48,22 +55,76 @@ class AwsStateRepository:
         except self.table.meta.client.exceptions.ConditionalCheckFailedException:
             response = self.table.get_item(Key={"pk": pk, "sk": sk}, ConsistentRead=True)
             item = response.get("Item")
-            return UUID(item["documentId"]) if item else None
+            if not item:
+                return None
+            existing = UUID(item["documentId"])
+            return None if existing == document_id else existing
 
-    def update_job(
+    def update_job(self, job: CloudDocumentJob) -> None:
+        self.table.put_item(Item=self._job_item(job))
+
+    def try_acquire_processing_lease(
         self,
         job: CloudDocumentJob,
         *,
-        expected_state: CloudJobState | None = None,
+        owner: str,
+        lease_seconds: int = 600,
+    ) -> bool:
+        now = int(datetime.now(UTC).timestamp())
+        lease_until = now + lease_seconds
+        try:
+            self.table.update_item(
+                Key={"pk": self._pk(job.tenant_id), "sk": self._doc_sk(job.document_id)},
+                UpdateExpression="SET leaseOwner = :owner, leaseUntil = :until, updatedAt = :updated",
+                ConditionExpression=(
+                    "#state IN (:textract, :sanitizing, :extracting) AND "
+                    "(attribute_not_exists(leaseUntil) OR leaseUntil < :now)"
+                ),
+                ExpressionAttributeNames={"#state": "state"},
+                ExpressionAttributeValues={
+                    ":owner": owner,
+                    ":until": lease_until,
+                    ":updated": datetime.now(UTC).isoformat(),
+                    ":now": now,
+                    ":textract": CloudJobState.TEXTRACT_STARTED.value,
+                    ":sanitizing": CloudJobState.SANITIZING.value,
+                    ":extracting": CloudJobState.EXTRACTING.value,
+                },
+            )
+            return True
+        except self.table.meta.client.exceptions.ConditionalCheckFailedException:
+            return False
+
+    def update_processing_stage(
+        self,
+        job: CloudDocumentJob,
+        *,
+        state: CloudJobState,
+        owner: str,
     ) -> None:
-        kwargs = {
-            "Item": self._job_item(job),
-        }
-        if expected_state is not None:
-            kwargs["ConditionExpression"] = "#state = :expected"
-            kwargs["ExpressionAttributeNames"] = {"#state": "state"}
-            kwargs["ExpressionAttributeValues"] = {":expected": expected_state.value}
-        self.table.put_item(**kwargs)
+        self.table.update_item(
+            Key={"pk": self._pk(job.tenant_id), "sk": self._doc_sk(job.document_id)},
+            UpdateExpression="SET #state = :state, updatedAt = :updated",
+            ConditionExpression="leaseOwner = :owner",
+            ExpressionAttributeNames={"#state": "state"},
+            ExpressionAttributeValues={
+                ":state": state.value,
+                ":updated": datetime.now(UTC).isoformat(),
+                ":owner": owner,
+            },
+        )
+        job.state = state
+
+    def release_processing_lease(self, job: CloudDocumentJob, *, owner: str) -> None:
+        try:
+            self.table.update_item(
+                Key={"pk": self._pk(job.tenant_id), "sk": self._doc_sk(job.document_id)},
+                UpdateExpression="REMOVE leaseOwner, leaseUntil",
+                ConditionExpression="leaseOwner = :owner",
+                ExpressionAttributeValues={":owner": owner},
+            )
+        except self.table.meta.client.exceptions.ConditionalCheckFailedException:
+            return
 
     def get_by_textract_job(self, job_id: str) -> CloudDocumentJob | None:
         response = self.table.query(

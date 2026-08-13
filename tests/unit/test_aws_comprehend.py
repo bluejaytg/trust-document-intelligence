@@ -28,3 +28,10 @@ def test_standard_mode_does_not_call_redactor() -> None:
     service = AwsComprehendSanitizer(FakeComprehend())
     result = service.sanitize("Email jane@example.com", PrivacyMode.STANDARD)
     assert result.text == "Email jane@example.com"
+
+
+def test_chunking_preserves_tokens_at_request_boundaries() -> None:
+    text = "alpha beta jane@example.com gamma delta"
+    chunks = AwsComprehendSanitizer._chunks(text, max_bytes=22)
+    assert "".join(chunks) == text
+    assert any("jane@example.com" in chunk for chunk in chunks)

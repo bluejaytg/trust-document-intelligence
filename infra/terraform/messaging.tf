@@ -1,14 +1,14 @@
 resource "aws_sqs_queue" "intake_dlq" {
   name                      = "${local.name_prefix}-intake-dlq"
   message_retention_seconds = 1209600
-  kms_master_key_id         = "alias/aws/sqs"
+  sqs_managed_sse_enabled   = true
 }
 
 resource "aws_sqs_queue" "intake" {
   name                       = "${local.name_prefix}-intake"
-  visibility_timeout_seconds = 180
+  visibility_timeout_seconds = 720
   message_retention_seconds  = 345600
-  kms_master_key_id          = "alias/aws/sqs"
+  sqs_managed_sse_enabled    = true
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.intake_dlq.arn
     maxReceiveCount     = 4
@@ -18,14 +18,14 @@ resource "aws_sqs_queue" "intake" {
 resource "aws_sqs_queue" "completion_dlq" {
   name                      = "${local.name_prefix}-completion-dlq"
   message_retention_seconds = 1209600
-  kms_master_key_id         = "alias/aws/sqs"
+  sqs_managed_sse_enabled   = true
 }
 
 resource "aws_sqs_queue" "completion" {
   name                       = "${local.name_prefix}-completion"
-  visibility_timeout_seconds = 900
+  visibility_timeout_seconds = 5400
   message_retention_seconds  = 345600
-  kms_master_key_id          = "alias/aws/sqs"
+  sqs_managed_sse_enabled    = true
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.completion_dlq.arn
     maxReceiveCount     = 4

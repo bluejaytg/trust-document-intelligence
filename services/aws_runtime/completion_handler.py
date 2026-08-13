@@ -9,10 +9,14 @@ def handler(event, context):
     if _processor is None:
         _processor = build_processor()
     failures = []
+    request_id = getattr(context, "aws_request_id", "unknown-request")
     for record in event.get("Records", []):
         message_id = record.get("messageId", "unknown")
         try:
-            _processor.complete_textract_message(parse_sqs_body(record["body"]))
+            _processor.complete_textract_message(
+                parse_sqs_body(record["body"]),
+                lease_owner=f"{request_id}:{message_id}",
+            )
         except Exception:
             failures.append({"itemIdentifier": message_id})
     return {"batchItemFailures": failures}

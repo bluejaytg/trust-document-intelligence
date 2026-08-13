@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 
 from services.api.app.models.privacy import PrivacyMode
@@ -59,17 +60,23 @@ class AwsComprehendSanitizer:
 
     @staticmethod
     def _chunks(text: str, max_bytes: int = 90_000) -> list[str]:
+        if len(text.encode("utf-8")) <= max_bytes:
+            return [text]
+
+        tokens = re.findall(r"\S+\s*|\s+", text)
         chunks: list[str] = []
         current: list[str] = []
-        size = 0
-        for character in text:
-            encoded_size = len(character.encode("utf-8"))
-            if current and size + encoded_size > max_bytes:
+        current_bytes = 0
+        for token in tokens:
+            token_bytes = len(token.encode("utf-8"))
+            if token_bytes > max_bytes:
+                raise ValueError("Single text token exceeds Comprehend request limit")
+            if current and current_bytes + token_bytes > max_bytes:
                 chunks.append("".join(current))
                 current = []
-                size = 0
-            current.append(character)
-            size += encoded_size
+                current_bytes = 0
+            current.append(token)
+            current_bytes += token_bytes
         if current:
             chunks.append("".join(current))
         return chunks
