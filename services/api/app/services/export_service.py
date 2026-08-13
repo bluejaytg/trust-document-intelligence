@@ -1,7 +1,6 @@
 from io import BytesIO
 
 from openpyxl import Workbook
-
 from services.api.app.models.normalized_record import NormalizedRecord
 
 
