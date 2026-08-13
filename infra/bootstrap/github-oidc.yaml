@@ -5,9 +5,18 @@ Parameters:
   GitHubOwner:
     Type: String
     Default: bluejaytg
+  GitHubOwnerId:
+    Type: String
+    Default: '137427963'
   GitHubRepository:
     Type: String
     Default: trust-document-intelligence
+  GitHubRepositoryId:
+    Type: String
+    Default: '1332585092'
+  GitHubEnvironment:
+    Type: String
+    Default: dev
   CreateGitHubOidcProvider:
     Type: String
     AllowedValues: ['true', 'false']
@@ -60,10 +69,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-              StringLike:
-                token.actions.githubusercontent.com:sub:
-                  - !Sub repo:${GitHubOwner}/${GitHubRepository}:ref:refs/heads/main
-                  - !Sub repo:${GitHubOwner}/${GitHubRepository}:ref:refs/heads/feature/aws-*
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubOwner}@${GitHubOwnerId}/${GitHubRepository}@${GitHubRepositoryId}:environment:${GitHubEnvironment}
       Policies:
         - PolicyName: trust-document-intelligence-terraform
           PolicyDocument:
