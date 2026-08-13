@@ -5,6 +5,9 @@ from urllib.parse import unquote_plus
 from services.api.app.integrations.aws.s3 import parse_document_key
 from services.api.app.models.cloud_job import CloudDocumentJob, CloudJobState
 from services.api.app.models.privacy import PrivacyMode
+from services.api.app.services.accounts_payable_extraction_service import (
+    AccountsPayableExtractionService,
+)
 from services.api.app.services.aws_normalization_service import aws_normalization_service
 from services.api.app.services.classification_service import DocumentClassificationService
 
@@ -38,6 +41,7 @@ class AwsDocumentProcessor:
         self.state = state
         self.max_document_bytes = max_document_bytes
         self.classifier = DocumentClassificationService()
+        self.ap_extractor = AccountsPayableExtractionService()
 
     def start_from_s3_event(self, s3_record: dict) -> None:
         bucket = s3_record["s3"]["bucket"]["name"]
@@ -154,6 +158,10 @@ class AwsDocumentProcessor:
                 extraction=extraction,
                 page_count=len(page_texts),
             )
+            # Keep local and cloud behavior aligned. The deterministic classifier
+            # owns the record type, then sanitized page text enriches vendor data.
+            record.document_type = document_type
+            record = self.ap_extractor.enrich(record, sanitized_pages)
             self.state.put_record(job, record)
             job.state = (
                 CloudJobState.REVIEW_REQUIRED
