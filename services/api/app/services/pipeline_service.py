@@ -114,10 +114,15 @@ class DocumentPipelineService:
             page_texts=sanitized_pages,
             privacy_mode=batch.privacy_mode,
         )
+        final_state = (
+            DocumentState.REVIEW_REQUIRED
+            if record.review.required
+            else DocumentState.COMPLETED
+        )
         document = DocumentView(
             document_id=document_id,
             batch_id=batch_id,
-            state=(DocumentState.REVIEW_REQUIRED if record.review.required else DocumentState.COMPLETED),
+            state=final_state,
             source=source,
             document_type=document_type,
             privacy_mode=batch.privacy_mode,

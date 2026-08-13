@@ -24,13 +24,23 @@ class LocalStructuredExtractor:
     normalized contract and review rules remain unchanged.
     """
 
-    _unit = re.compile(r"(?i)\b(?:unit|apt|apartment)\s*#?\s*[:#-]?\s*([A-Za-z0-9-]+)")
+    _unit = re.compile(
+        r"(?i)\b(?:unit|apt|apartment)\s*#?\s*[:#-]?\s*([A-Za-z0-9-]+)"
+    )
     _property = re.compile(r"(?im)^(?:property|property name|building)\s*:\s*(.+)$")
     _vendor = re.compile(r"(?im)^(?:vendor|vendor name)\s*:\s*(.+)$")
-    _total = re.compile(r"(?im)^\s*(?:total|invoice total|estimate total)\s*:?\s*\$?([0-9][0-9,]*(?:\.\d{1,2})?)\s*$")
+    _total_pattern = (
+        r"(?im)^\s*(?:total|invoice total|estimate total)\s*:?\s*"
+        r"\$?([0-9][0-9,]*(?:\.\d{1,2})?)\s*$"
+    )
+    _total = re.compile(_total_pattern)
     _money = re.compile(r"\$\s*([0-9][0-9,]*(?:\.\d{1,2})?)")
-    _invoice_ref = re.compile(r"(?i)\binvoice\s*(?:#|no\.?|number)?\s*[:#-]?\s*([A-Za-z0-9-]+)")
-    _work_order_ref = re.compile(r"(?i)\bwork\s*order\s*(?:#|no\.?|number)?\s*[:#-]?\s*([A-Za-z0-9-]+)")
+    _invoice_ref = re.compile(
+        r"(?i)\binvoice\s*(?:#|no\.?|number)?\s*[:#-]?\s*([A-Za-z0-9-]+)"
+    )
+    _work_order_ref = re.compile(
+        r"(?i)\bwork\s*order\s*(?:#|no\.?|number)?\s*[:#-]?\s*([A-Za-z0-9-]+)"
+    )
 
     def extract(
         self,
@@ -151,14 +161,26 @@ class LocalStructuredExtractor:
         mapping = (
             (("pipe", "plumbing", "toilet", "sink", "faucet"), MaintenanceCategory.PLUMBING),
             (("hvac", "air conditioner", "a/c", "furnace"), MaintenanceCategory.HVAC),
-            (("electrical", "outlet", "breaker", "no power"), MaintenanceCategory.ELECTRICAL),
-            (("appliance", "refrigerator", "dishwasher", "disposal"), MaintenanceCategory.APPLIANCE),
+            (
+                ("electrical", "outlet", "breaker", "no power"),
+                MaintenanceCategory.ELECTRICAL,
+            ),
+            (
+                ("appliance", "refrigerator", "dishwasher", "disposal"),
+                MaintenanceCategory.APPLIANCE,
+            ),
             (("mold", "microbial"), MaintenanceCategory.MOLD),
             (("gas",), MaintenanceCategory.GAS),
             (("fire", "smoke"), MaintenanceCategory.FIRE),
             (("lock", "window", "security"), MaintenanceCategory.SECURITY),
-            (("structural", "foundation", "ceiling collapse"), MaintenanceCategory.STRUCTURAL),
-            (("water intrusion", "pipe burst", "flood"), MaintenanceCategory.WATER_INTRUSION),
+            (
+                ("structural", "foundation", "ceiling collapse"),
+                MaintenanceCategory.STRUCTURAL,
+            ),
+            (
+                ("water intrusion", "pipe burst", "flood"),
+                MaintenanceCategory.WATER_INTRUSION,
+            ),
         )
         for terms, category in mapping:
             if any(term in text for term in terms):
@@ -168,15 +190,30 @@ class LocalStructuredExtractor:
     @staticmethod
     def _risk(text: str) -> RiskAssessment:
         mapping = (
-            (("carbon monoxide", "co alarm", "co detector"), RiskCategory.CARBON_MONOXIDE_ALERT),
+            (
+                ("carbon monoxide", "co alarm", "co detector"),
+                RiskCategory.CARBON_MONOXIDE_ALERT,
+            ),
             (("sewage", "biohazard"), RiskCategory.SEWAGE_BIOHAZARD),
             (("gas leak", "smell of gas", "suspected gas"), RiskCategory.GAS_SUSPECTED_LEAK),
             (("active smoke", "smoke coming", "fire"), RiskCategory.FIRE_ACTIVE_SMOKE),
-            (("pipe burst", "active water", "water intrusion", "flooding"), RiskCategory.ACTIVE_WATER_INTRUSION),
-            (("sparking", "electrical fire", "power anomaly"), RiskCategory.ELECTRICAL_POWER_ANOMALY),
+            (
+                ("pipe burst", "active water", "water intrusion", "flooding"),
+                RiskCategory.ACTIVE_WATER_INTRUSION,
+            ),
+            (
+                ("sparking", "electrical fire", "power anomaly"),
+                RiskCategory.ELECTRICAL_POWER_ANOMALY,
+            ),
             (("active mold", "microbial growth"), RiskCategory.ACTIVE_MOLD_MICROBIAL),
-            (("broken ground-floor window", "lock broken", "cannot secure"), RiskCategory.PHYSICAL_SECURITY),
-            (("structural compromise", "ceiling collapse", "wall collapse"), RiskCategory.STRUCTURAL_COMPROMISE),
+            (
+                ("broken ground-floor window", "lock broken", "cannot secure"),
+                RiskCategory.PHYSICAL_SECURITY,
+            ),
+            (
+                ("structural compromise", "ceiling collapse", "wall collapse"),
+                RiskCategory.STRUCTURAL_COMPROMISE,
+            ),
         )
         for terms, category in mapping:
             if any(term in text for term in terms):

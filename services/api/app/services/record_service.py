@@ -9,7 +9,12 @@ from services.api.app.services.repository import repository
 
 
 class RecordService:
-    def patch(self, document_id: UUID, payload: RecordPatch, principal: Principal) -> NormalizedRecord:
+    def patch(
+        self,
+        document_id: UUID,
+        payload: RecordPatch,
+        principal: Principal,
+    ) -> NormalizedRecord:
         record = repository.get_record(document_id, principal.tenant_id)
         if record is None:
             raise HTTPException(status_code=404, detail="Record not found")

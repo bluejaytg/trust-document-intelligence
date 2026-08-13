@@ -1,4 +1,5 @@
 from enum import StrEnum
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -8,6 +9,7 @@ from services.api.app.services.export_service import export_service
 from services.api.app.services.repository import repository
 
 router = APIRouter(tags=["exports"])
+PrincipalDep = Annotated[Principal, Depends(require_principal)]
 
 
 class ExportFormat(StrEnum):
@@ -18,8 +20,8 @@ class ExportFormat(StrEnum):
 @router.get("/batches/{batch_id}/export")
 def export_batch(
     batch_id: UUID,
+    principal: PrincipalDep,
     format: ExportFormat = ExportFormat.XLSX,
-    principal: Principal = Depends(require_principal),
 ) -> Response:
     if repository.get_batch(batch_id, principal.tenant_id) is None:
         raise HTTPException(status_code=404, detail="Batch not found")

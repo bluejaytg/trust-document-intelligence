@@ -12,6 +12,7 @@ class DocumentClassificationService:
             return DocumentType.WORK_ORDER
         if "inspection report" in lowered or "inspection findings" in lowered:
             return DocumentType.INSPECTION_REPORT
-        if "resident report" in lowered or "tenant reported" in lowered or "resident reported" in lowered:
+        resident_terms = ("resident report", "tenant reported", "resident reported")
+        if any(term in lowered for term in resident_terms):
             return DocumentType.RESIDENT_REQUEST
         return DocumentType.UNKNOWN
