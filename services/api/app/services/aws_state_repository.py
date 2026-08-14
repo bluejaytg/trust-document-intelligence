@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
+from services.api.app.models.audit import AuditEvent
 from services.api.app.models.batch import Batch
 from services.api.app.models.cloud_job import CloudDocumentJob, CloudJobState
 from services.api.app.models.normalized_record import NormalizedRecord
@@ -28,6 +29,10 @@ class AwsStateRepository:
     @staticmethod
     def _record_sk(document_id: UUID) -> str:
         return f"RECORD#{document_id}"
+
+    @staticmethod
+    def _audit_sk(batch_id: UUID, event: AuditEvent) -> str:
+        return f"AUDIT#{batch_id}#{event.occurred_at.isoformat()}#{event.event_id}"
 
     def put_batch(self, batch: Batch) -> None:
         self.table.put_item(
@@ -220,6 +225,29 @@ class AwsStateRepository:
             for item in self._query_tenant_items(tenant_id)
             if item.get("entityType") == "record" and item.get("batchId") == str(batch_id)
         ]
+
+    def put_audit_event(self, *, tenant_id: str, event: AuditEvent) -> None:
+        event_payload = json.loads(event.model_dump_json(), parse_float=Decimal)
+        self.table.put_item(
+            Item={
+                "pk": self._pk(tenant_id),
+                "sk": self._audit_sk(event.batch_id, event),
+                "entityType": "audit_event",
+                "tenantId": tenant_id,
+                "batchId": str(event.batch_id),
+                "event": event_payload,
+                "expiresAt": self._expires_at(),
+            }
+        )
+
+    def list_audit_events(self, *, tenant_id: str, batch_id: UUID) -> list[AuditEvent]:
+        events = [
+            AuditEvent.model_validate(item["event"])
+            for item in self._query_tenant_items(tenant_id)
+            if item.get("entityType") == "audit_event"
+            and item.get("batchId") == str(batch_id)
+        ]
+        return sorted(events, key=lambda event: event.occurred_at)
 
     def _query_tenant_items(self, tenant_id: str) -> list[dict]:
         items: list[dict] = []
