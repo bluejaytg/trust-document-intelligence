@@ -35,3 +35,13 @@ output "intake_lambda_arn" {
 output "completion_lambda_arn" {
   value = aws_lambda_function.completion.arn
 }
+
+output "api_lambda_arn" {
+  description = "Public FastAPI bridge Lambda ARN."
+  value       = aws_lambda_function.api.arn
+}
+
+output "api_base_url" {
+  description = "HTTPS base URL for the public FastAPI bridge."
+  value       = aws_lambda_function_url.api.function_url
+}

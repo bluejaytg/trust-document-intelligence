@@ -4,7 +4,10 @@ import { listDocuments } from '@/api/documents';
 import { listRecords, patchRecord } from '@/api/records';
 import { getReconciliation } from '@/api/reconciliation';
 import { checkHealth } from '@/api/health';
+import { config } from '@/config';
 import type { BatchCreateRequest, RecordPatch } from '@/api/types';
+
+const CLOUD_POLL_INTERVAL_MS = 3000;
 
 export function useHealth() {
   return useQuery({
@@ -34,7 +37,7 @@ export function useBatch(batchId: string | undefined) {
     refetchInterval: (query) => {
       const data = query.state.data;
       if (data && (data.state === 'processing' || data.state === 'created')) {
-        return 3000;
+        return CLOUD_POLL_INTERVAL_MS;
       }
       return false;
     },
@@ -47,9 +50,10 @@ export function useBatchSummary(batchId: string | undefined) {
     queryFn: () => getBatchSummary(batchId!),
     enabled: !!batchId,
     refetchInterval: (query) => {
+      if (config.uploadMode === 'aws') return CLOUD_POLL_INTERVAL_MS;
       const data = query.state.data;
       if (data && data.documents_processed < data.documents_received) {
-        return 3000;
+        return CLOUD_POLL_INTERVAL_MS;
       }
       return false;
     },
@@ -62,9 +66,10 @@ export function useDocuments(batchId: string | undefined) {
     queryFn: () => listDocuments(batchId!),
     enabled: !!batchId,
     refetchInterval: (query) => {
+      if (config.uploadMode === 'aws') return CLOUD_POLL_INTERVAL_MS;
       const data = query.state.data;
       if (data && data.some((d) => isProcessing(d.state))) {
-        return 3000;
+        return CLOUD_POLL_INTERVAL_MS;
       }
       return false;
     },
@@ -81,6 +86,7 @@ export function useRecords(batchId: string | undefined) {
     queryFn: () => listRecords(batchId!),
     enabled: !!batchId,
     refetchInterval: (query) => {
+      if (config.uploadMode === 'aws') return CLOUD_POLL_INTERVAL_MS;
       const data = query.state.data;
       if (data && data.some((r) => !r.review.human_reviewed && r.review.required)) {
         return 5000;
@@ -95,6 +101,7 @@ export function useReconciliation(batchId: string | undefined) {
     queryKey: ['reconciliation', batchId],
     queryFn: () => getReconciliation(batchId!),
     enabled: !!batchId,
+    refetchInterval: config.uploadMode === 'aws' ? CLOUD_POLL_INTERVAL_MS : false,
   });
 }
 

@@ -32,6 +32,8 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    env:
+      TF_VAR_demo_api_key: ${{ secrets.DEMO_API_KEY }}
 
     steps:
       - uses: actions/checkout@v6.0.2
@@ -40,6 +42,13 @@ jobs:
         with:
           python-version: '3.14'
           cache: pip
+
+      - name: Require public API demo key
+        run: |
+          if [ -z "$TF_VAR_demo_api_key" ]; then
+            echo "Missing DEMO_API_KEY secret in the selected GitHub Environment." >&2
+            exit 1
+          fi
 
       - name: Build Lambda package
         run: |
@@ -51,7 +60,8 @@ jobs:
           zip -qr ../document-runtime.zip .
 
       - name: Test packaged runtime imports
-        run: PYTHONPATH=build/runtime python -c "import services.aws_runtime.intake_handler; import services.aws_runtime.completion_handler"
+        run: |
+          PYTHONPATH=build/runtime python -c "import services.aws_runtime.intake_handler; import services.aws_runtime.completion_handler; import services.api.lambda_handler"
 
       - uses: aws-actions/configure-aws-credentials@v6.2.3
         with:
@@ -87,3 +97,7 @@ jobs:
       - name: Terraform apply
         if: inputs.command == 'apply'
         run: terraform -chdir=infra/terraform apply -auto-approve tfplan
+
+      - name: Show public API URL
+        if: inputs.command == 'apply'
+        run: terraform -chdir=infra/terraform output -raw api_base_url

@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from services.api.app.services.repository import repository
+from services.api.app.services.runtime_repository import runtime_repository
 
 
 class BatchSummary(BaseModel):
@@ -19,10 +19,10 @@ class BatchSummary(BaseModel):
 
 class SummaryService:
     def build(self, batch_id: UUID, tenant_id: str) -> BatchSummary | None:
-        batch = repository.get_batch(batch_id, tenant_id)
+        batch = runtime_repository.get_batch(batch_id, tenant_id)
         if batch is None:
             return None
-        records = repository.list_records(batch_id, tenant_id)
+        records = runtime_repository.list_records(batch_id, tenant_id)
         return BatchSummary(
             documents_received=batch.documents_received,
             documents_processed=batch.documents_processed,

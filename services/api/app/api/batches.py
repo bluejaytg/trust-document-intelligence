@@ -12,7 +12,7 @@ from services.api.app.security.auth import Principal, require_principal
 from services.api.app.services.audit_service import audit_service
 from services.api.app.services.batch_service import batch_service
 from services.api.app.services.reconciliation_service import reconciliation_service
-from services.api.app.services.repository import repository
+from services.api.app.services.runtime_repository import runtime_repository
 from services.api.app.services.summary_service import BatchSummary, summary_service
 
 router = APIRouter(prefix="/batches", tags=["batches"])
@@ -41,16 +41,16 @@ def get_batch(batch_id: UUID, principal: PrincipalDep) -> Batch:
 
 @router.get("/{batch_id}/documents", response_model=list[DocumentView])
 def list_documents(batch_id: UUID, principal: PrincipalDep) -> list[DocumentView]:
-    if repository.get_batch(batch_id, principal.tenant_id) is None:
+    if runtime_repository.get_batch(batch_id, principal.tenant_id) is None:
         raise HTTPException(status_code=404, detail="Batch not found")
-    return repository.list_documents(batch_id)
+    return runtime_repository.list_documents(batch_id, principal.tenant_id)
 
 
 @router.get("/{batch_id}/records", response_model=list[NormalizedRecord])
 def list_records(batch_id: UUID, principal: PrincipalDep) -> list[NormalizedRecord]:
-    if repository.get_batch(batch_id, principal.tenant_id) is None:
+    if runtime_repository.get_batch(batch_id, principal.tenant_id) is None:
         raise HTTPException(status_code=404, detail="Batch not found")
-    return repository.list_records(batch_id, principal.tenant_id)
+    return runtime_repository.list_records(batch_id, principal.tenant_id)
 
 
 @router.get("/{batch_id}/summary", response_model=BatchSummary)
@@ -63,6 +63,13 @@ def get_summary(batch_id: UUID, principal: PrincipalDep) -> BatchSummary:
 
 @router.get("/{batch_id}/reconciliation", response_model=ReconciliationSummary)
 def get_reconciliation(batch_id: UUID, principal: PrincipalDep) -> ReconciliationSummary:
+    if runtime_repository.cloud_enabled:
+        if runtime_repository.get_batch(batch_id, principal.tenant_id) is None:
+            raise HTTPException(status_code=404, detail="Batch not found")
+        return reconciliation_service.build_from_records(
+            batch_id,
+            runtime_repository.list_records(batch_id, principal.tenant_id),
+        )
     summary = reconciliation_service.build(batch_id, principal.tenant_id)
     if summary is None:
         raise HTTPException(status_code=404, detail="Batch not found")
@@ -71,6 +78,8 @@ def get_reconciliation(batch_id: UUID, principal: PrincipalDep) -> Reconciliatio
 
 @router.get("/{batch_id}/audit", response_model=list[AuditEvent])
 def get_audit(batch_id: UUID, principal: PrincipalDep) -> list[AuditEvent]:
-    if repository.get_batch(batch_id, principal.tenant_id) is None:
+    if runtime_repository.get_batch(batch_id, principal.tenant_id) is None:
         raise HTTPException(status_code=404, detail="Batch not found")
+    # API-originated events remain process-local for this bridge. Worker state is
+    # durable in DynamoDB and is surfaced through document lifecycle status.
     return audit_service.list_for_batch(batch_id)
