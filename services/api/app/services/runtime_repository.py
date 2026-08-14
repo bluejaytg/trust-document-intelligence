@@ -2,6 +2,7 @@ from functools import lru_cache
 from uuid import UUID
 
 from services.api.app.config import settings
+from services.api.app.models.audit import AuditEvent
 from services.api.app.models.batch import Batch, BatchState
 from services.api.app.models.cloud_job import CloudDocumentJob, CloudJobState
 from services.api.app.models.document import (
@@ -81,6 +82,12 @@ class CloudApiRepository:
 
     def update_job(self, job: CloudDocumentJob) -> None:
         self.state.update_job(job)
+
+    def put_audit_event(self, tenant_id: str, event: AuditEvent) -> None:
+        self.state.put_audit_event(tenant_id=tenant_id, event=event)
+
+    def list_audit_events(self, batch_id: UUID, tenant_id: str) -> list[AuditEvent]:
+        return self.state.list_audit_events(tenant_id=tenant_id, batch_id=batch_id)
 
     @staticmethod
     def _batch_state(jobs: list[CloudDocumentJob], review_count: int) -> BatchState:
@@ -201,6 +208,17 @@ class RuntimeRepository:
         if not self.cloud_enabled:
             raise RuntimeError("Cloud state is not enabled")
         get_cloud_repository().update_job(job)
+
+    def put_audit_event(self, tenant_id: str, event: AuditEvent) -> None:
+        if self.cloud_enabled:
+            get_cloud_repository().put_audit_event(tenant_id, event)
+        else:
+            local_repository.audit_events.setdefault(event.batch_id, []).append(event)
+
+    def list_audit_events(self, batch_id: UUID, tenant_id: str) -> list[AuditEvent]:
+        if self.cloud_enabled:
+            return get_cloud_repository().list_audit_events(batch_id, tenant_id)
+        return list(local_repository.audit_events.get(batch_id, []))
 
 
 runtime_repository = RuntimeRepository()
