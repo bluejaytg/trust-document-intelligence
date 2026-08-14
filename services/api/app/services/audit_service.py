@@ -4,11 +4,11 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from services.api.app.models.audit import AuditEvent
-from services.api.app.services.repository import repository
+from services.api.app.services.runtime_repository import runtime_repository
 
 
 class AuditService:
-    """Hash-chained local audit metadata.
+    """Hash-chained audit metadata for local and cloud API operations.
 
     Raw document text and PII are intentionally prohibited from event metadata.
     """
@@ -21,9 +21,14 @@ class AuditService:
         actor_subject: str,
         document_id: UUID | None = None,
         metadata: dict[str, str | int | float | bool | None] | None = None,
+        tenant_id: str | None = None,
     ) -> AuditEvent:
+        if runtime_repository.cloud_enabled and tenant_id is None:
+            raise RuntimeError("tenant_id is required for cloud audit events")
+
         metadata = metadata or {}
-        prior = repository.audit_events.setdefault(batch_id, [])
+        effective_tenant = tenant_id or ""
+        prior = runtime_repository.list_audit_events(batch_id, effective_tenant)
         previous_hash = prior[-1].event_hash if prior else None
         occurred_at = datetime.now(UTC)
         event_id = uuid4()
@@ -53,14 +58,16 @@ class AuditService:
             previous_hash=previous_hash,
             event_hash=event_hash,
         )
-        prior.append(event)
+        runtime_repository.put_audit_event(effective_tenant, event)
         return event
 
-    def list_for_batch(self, batch_id: UUID) -> list[AuditEvent]:
-        return list(repository.audit_events.get(batch_id, []))
+    def list_for_batch(self, batch_id: UUID, *, tenant_id: str | None = None) -> list[AuditEvent]:
+        if runtime_repository.cloud_enabled and tenant_id is None:
+            raise RuntimeError("tenant_id is required for cloud audit events")
+        return runtime_repository.list_audit_events(batch_id, tenant_id or "")
 
-    def verify(self, batch_id: UUID) -> bool:
-        events = self.list_for_batch(batch_id)
+    def verify(self, batch_id: UUID, *, tenant_id: str | None = None) -> bool:
+        events = self.list_for_batch(batch_id, tenant_id=tenant_id)
         previous_hash: str | None = None
         for event in events:
             if event.previous_hash != previous_hash:
