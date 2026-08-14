@@ -32,11 +32,14 @@ class AwsUploadService implements UploadService {
       ...intent.required_headers,
     };
 
-    await fetch(intent.upload_url, {
+    const response = await fetch(intent.upload_url, {
       method: 'PUT',
       headers,
       body: file,
     });
+    if (!response.ok) {
+      throw new Error(`Document upload failed (${response.status} ${response.statusText})`);
+    }
 
     if (onProgress) onProgress(100);
 
