@@ -50,6 +50,7 @@ class RecordService:
             event_type="record_human_updated",
             actor_subject=principal.subject,
             metadata={"mark_reviewed": payload.mark_reviewed},
+            tenant_id=principal.tenant_id,
         )
         return record
 
@@ -90,6 +91,7 @@ class RecordService:
             event_type="record_human_updated",
             actor_subject=principal.subject,
             metadata={"mark_reviewed": payload.mark_reviewed},
+            tenant_id=principal.tenant_id,
         )
         return record
 
