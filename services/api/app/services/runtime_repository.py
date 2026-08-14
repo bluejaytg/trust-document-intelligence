@@ -4,7 +4,12 @@ from uuid import UUID
 from services.api.app.config import settings
 from services.api.app.models.batch import Batch, BatchState
 from services.api.app.models.cloud_job import CloudDocumentJob, CloudJobState
-from services.api.app.models.document import DocumentState, DocumentType, DocumentView, SourceDocument
+from services.api.app.models.document import (
+    DocumentState,
+    DocumentType,
+    DocumentView,
+    SourceDocument,
+)
 from services.api.app.models.normalized_record import NormalizedRecord
 from services.api.app.services.aws_state_repository import AwsStateRepository
 from services.api.app.services.repository import repository as local_repository
