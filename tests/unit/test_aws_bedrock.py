@@ -29,6 +29,16 @@ class FakeBedrock:
         return {"output": {"message": {"content": [{"text": json.dumps(payload)}]}}}
 
 
+def _assert_no_multi_type(node) -> None:
+    if isinstance(node, dict):
+        assert not isinstance(node.get("type"), list)
+        for value in node.values():
+            _assert_no_multi_type(value)
+    elif isinstance(node, list):
+        for value in node:
+            _assert_no_multi_type(value)
+
+
 def test_bedrock_uses_schema_constrained_output() -> None:
     client = FakeBedrock()
     extraction = AwsBedrockExtractor(client, model_id="model-id").extract(
@@ -40,5 +50,30 @@ def test_bedrock_uses_schema_constrained_output() -> None:
 
     schema_json = client.request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["schema"]
     schema = json.loads(schema_json)
-    document_types = set(schema["properties"]["document_type"]["enum"])
+    document_type = schema["properties"]["document_type"]
+    document_types = set(document_type["enum"])
+    assert document_type["type"] == "string"
     assert {"receipt", "vendor_statement"}.issubset(document_types)
+
+
+def test_bedrock_schema_uses_anyof_for_nullable_fields() -> None:
+    client = FakeBedrock()
+    AwsBedrockExtractor(client, model_id="model-id").extract(
+        text="Invoice content", document_type="invoice"
+    )
+
+    schema_json = client.request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["schema"]
+    schema = json.loads(schema_json)
+    properties = schema["properties"]
+
+    assert properties["property_name"]["anyOf"] == [
+        {"type": "string"},
+        {"type": "null"},
+    ]
+    assert properties["invoice_amount"]["anyOf"] == [
+        {"type": "number"},
+        {"type": "null"},
+    ]
+    assert properties["maintenance_category"]["anyOf"][1] == {"type": "null"}
+    assert properties["risk_category"]["anyOf"][1] == {"type": "null"}
+    _assert_no_multi_type(schema)
