@@ -1,4 +1,6 @@
+import json
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from uuid import UUID
 
 from services.api.app.models.cloud_job import CloudDocumentJob, CloudJobState
@@ -139,6 +141,7 @@ class AwsStateRepository:
         return self._job_from_item(items[0]) if items else None
 
     def put_record(self, job: CloudDocumentJob, record: NormalizedRecord) -> None:
+        record_payload = json.loads(record.model_dump_json(), parse_float=Decimal)
         self.table.put_item(
             Item={
                 "pk": self._pk(job.tenant_id),
@@ -146,7 +149,7 @@ class AwsStateRepository:
                 "entityType": "record",
                 "batchId": str(job.batch_id),
                 "documentId": str(job.document_id),
-                "record": record.model_dump(mode="json"),
+                "record": record_payload,
                 "expiresAt": self._expires_at(),
             }
         )
