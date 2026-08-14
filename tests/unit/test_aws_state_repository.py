@@ -1,3 +1,4 @@
+from decimal import Decimal
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -161,3 +162,41 @@ def test_state_repository_idempotency_lookup_and_processing_lease() -> None:
     stored = table.items[(f"TENANT#{job.tenant_id}", f"RECORD#{job.document_id}")]
     assert stored["record"]["document_type"] == "invoice"
     assert stored["expiresAt"] > 0
+
+
+def test_put_record_converts_nested_floats_to_dynamodb_decimals() -> None:
+    table = FakeTable()
+    repository = AwsStateRepository(table)
+    job = _job()
+    record = NormalizedRecord(
+        document_id=job.document_id,
+        document_type=DocumentType.INVOICE,
+        source=SourceDocument(filename=job.filename, page_count=1, sha256=job.sha256),
+        privacy_mode=job.privacy_mode,
+        financial={"estimated_cost": 92.75, "invoice_amount": 100.25},
+        confidence={"overall": 0.87},
+        accounts_payable={
+            "statement_balance": 100.25,
+            "transactions": [
+                {
+                    "invoice_number": "SMOKE-1001",
+                    "subtotal": 92.75,
+                    "sales_tax": 7.5,
+                    "total": 100.25,
+                    "source_page": 1,
+                }
+            ],
+        },
+    )
+
+    repository.put_record(job, record)
+
+    stored = table.items[(f"TENANT#{job.tenant_id}", f"RECORD#{job.document_id}")]["record"]
+    assert stored["financial"]["estimated_cost"] == Decimal("92.75")
+    assert stored["financial"]["invoice_amount"] == Decimal("100.25")
+    assert stored["confidence"]["overall"] == Decimal("0.87")
+    assert stored["accounts_payable"]["statement_balance"] == Decimal("100.25")
+    assert stored["accounts_payable"]["transactions"][0]["subtotal"] == Decimal("92.75")
+    assert stored["accounts_payable"]["transactions"][0]["sales_tax"] == Decimal("7.5")
+    assert stored["accounts_payable"]["transactions"][0]["total"] == Decimal("100.25")
+    assert stored["accounts_payable"]["transactions"][0]["source_page"] == 1
