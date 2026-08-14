@@ -18,7 +18,7 @@ resource "aws_lambda_function" "intake" {
   memory_size      = 512
   timeout          = 120
 
-  reserved_concurrent_executions = 5
+  reserved_concurrent_executions = -1
 
   environment {
     variables = {
@@ -44,7 +44,7 @@ resource "aws_lambda_function" "completion" {
   memory_size      = 1024
   timeout          = 900
 
-  reserved_concurrent_executions = 5
+  reserved_concurrent_executions = -1
 
   environment {
     variables = {
@@ -65,6 +65,10 @@ resource "aws_lambda_event_source_mapping" "intake" {
   function_name           = aws_lambda_function.intake.arn
   batch_size              = 1
   function_response_types = ["ReportBatchItemFailures"]
+
+  scaling_config {
+    maximum_concurrency = 5
+  }
 }
 
 resource "aws_lambda_event_source_mapping" "completion" {
@@ -72,4 +76,8 @@ resource "aws_lambda_event_source_mapping" "completion" {
   function_name           = aws_lambda_function.completion.arn
   batch_size              = 1
   function_response_types = ["ReportBatchItemFailures"]
+
+  scaling_config {
+    maximum_concurrency = 5
+  }
 }
