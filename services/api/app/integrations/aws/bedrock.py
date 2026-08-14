@@ -2,6 +2,12 @@ import json
 
 from services.api.app.models.aws_extraction import BedrockExtraction
 
+
+def _nullable(schema: dict) -> dict:
+    """Represent nullable fields using Bedrock-supported JSON Schema composition."""
+    return {"anyOf": [schema, {"type": "null"}]}
+
+
 _EXTRACTION_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
@@ -24,6 +30,7 @@ _EXTRACTION_SCHEMA = {
     ],
     "properties": {
         "document_type": {
+            "type": "string",
             "enum": [
                 "invoice",
                 "receipt",
@@ -33,48 +40,50 @@ _EXTRACTION_SCHEMA = {
                 "resident_request",
                 "inspection_report",
                 "unknown",
-            ]
-        },
-        "property_name": {"type": ["string", "null"]},
-        "unit_number": {"type": ["string", "null"]},
-        "resident_name": {"type": ["string", "null"]},
-        "vendor_name": {"type": ["string", "null"]},
-        "maintenance_category": {
-            "type": ["string", "null"],
-            "enum": [
-                "maintenance",
-                "plumbing",
-                "electrical",
-                "appliance",
-                "hvac",
-                "fire",
-                "gas",
-                "mold",
-                "security",
-                "structural",
-                "water_intrusion",
-                "other",
-                None,
             ],
         },
-        "risk_category": {
-            "type": ["string", "null"],
-            "enum": [
-                "electrical_power_anomaly",
-                "fire_active_smoke",
-                "gas_suspected_leak",
-                "active_mold_microbial",
-                "physical_security",
-                "structural_compromise",
-                "active_water_intrusion",
-                "carbon_monoxide_alert",
-                "sewage_biohazard",
-                None,
-            ],
-        },
-        "description": {"type": ["string", "null"]},
-        "estimated_cost": {"type": ["number", "null"]},
-        "invoice_amount": {"type": ["number", "null"]},
+        "property_name": _nullable({"type": "string"}),
+        "unit_number": _nullable({"type": "string"}),
+        "resident_name": _nullable({"type": "string"}),
+        "vendor_name": _nullable({"type": "string"}),
+        "maintenance_category": _nullable(
+            {
+                "type": "string",
+                "enum": [
+                    "maintenance",
+                    "plumbing",
+                    "electrical",
+                    "appliance",
+                    "hvac",
+                    "fire",
+                    "gas",
+                    "mold",
+                    "security",
+                    "structural",
+                    "water_intrusion",
+                    "other",
+                ],
+            }
+        ),
+        "risk_category": _nullable(
+            {
+                "type": "string",
+                "enum": [
+                    "electrical_power_anomaly",
+                    "fire_active_smoke",
+                    "gas_suspected_leak",
+                    "active_mold_microbial",
+                    "physical_security",
+                    "structural_compromise",
+                    "active_water_intrusion",
+                    "carbon_monoxide_alert",
+                    "sewage_biohazard",
+                ],
+            }
+        ),
+        "description": _nullable({"type": "string"}),
+        "estimated_cost": _nullable({"type": "number"}),
+        "invoice_amount": _nullable({"type": "number"}),
         "source_pages": {"type": "array", "items": {"type": "integer"}},
         "confidence": {"type": "number"},
         "review_reasons": {"type": "array", "items": {"type": "string"}},
