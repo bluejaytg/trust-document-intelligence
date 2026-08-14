@@ -27,6 +27,7 @@ def create_batch(payload: BatchCreate, principal: PrincipalDep) -> Batch:
         event_type="batch_created",
         actor_subject=principal.subject,
         metadata={"privacy_mode": batch.privacy_mode.value},
+        tenant_id=principal.tenant_id,
     )
     return batch
 
@@ -80,6 +81,4 @@ def get_reconciliation(batch_id: UUID, principal: PrincipalDep) -> Reconciliatio
 def get_audit(batch_id: UUID, principal: PrincipalDep) -> list[AuditEvent]:
     if runtime_repository.get_batch(batch_id, principal.tenant_id) is None:
         raise HTTPException(status_code=404, detail="Batch not found")
-    # API-originated events remain process-local for this bridge. Worker state is
-    # durable in DynamoDB and is surfaced through document lifecycle status.
-    return audit_service.list_for_batch(batch_id)
+    return audit_service.list_for_batch(batch_id, tenant_id=principal.tenant_id)
