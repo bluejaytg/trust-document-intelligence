@@ -22,7 +22,6 @@ class FakeBedrock:
             "invoice_amount": 450.0,
             "source_pages": [1],
             "confidence": 0.94,
-            "review_reasons": [],
             "prompt_injection_candidate": False,
             "prohibited_safety_language": False,
         }
@@ -66,6 +65,7 @@ def test_bedrock_uses_schema_constrained_output() -> None:
     assert extraction.estimated_cost is None
     assert client.request["outputConfig"]["textFormat"]["type"] == "json_schema"
     assert "BEGIN_UNTRUSTED_DOCUMENT" in client.request["messages"][0]["content"][0]["text"]
+    assert "human-review routing" in client.request["system"][0]["text"]
 
     schema_json = client.request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["schema"]
     schema = json.loads(schema_json)
@@ -73,6 +73,7 @@ def test_bedrock_uses_schema_constrained_output() -> None:
     document_types = set(document_type["enum"])
     assert document_type["type"] == "string"
     assert {"receipt", "vendor_statement"}.issubset(document_types)
+    assert "review_reasons" not in schema["properties"]
 
 
 def test_bedrock_schema_omits_nullable_composition() -> None:
@@ -93,7 +94,6 @@ def test_bedrock_schema_omits_nullable_composition() -> None:
         "document_type",
         "source_pages",
         "confidence",
-        "review_reasons",
         "prompt_injection_candidate",
         "prohibited_safety_language",
     }

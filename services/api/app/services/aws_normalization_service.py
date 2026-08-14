@@ -1,3 +1,5 @@
+import re
+
 from services.api.app.models.aws_extraction import BedrockExtraction
 from services.api.app.models.cloud_job import CloudDocumentJob
 from services.api.app.models.document import SourceDocument
@@ -14,6 +16,15 @@ from services.api.app.models.normalized_record import (
 
 
 class AwsNormalizationService:
+    _property_label_fragments = {
+        "job",
+        "property",
+        "property job",
+        "job property",
+        "property reference",
+        "job reference",
+    }
+
     def build(
         self,
         *,
@@ -22,11 +33,13 @@ class AwsNormalizationService:
         page_count: int,
     ) -> NormalizedRecord:
         confidence = min(max(float(extraction.confidence), 0.0), 1.0)
-        review_reasons = list(dict.fromkeys(extraction.review_reasons))
+        review_reasons: list[str] = []
         if extraction.document_type.value == "unknown":
             review_reasons.append("unknown_document_type")
         if confidence < 0.75:
             review_reasons.append("low_confidence")
+        if extraction.risk_category is not None:
+            review_reasons.append("risk_candidate")
         if extraction.prompt_injection_candidate:
             review_reasons.append("prompt_injection_candidate")
         if extraction.prohibited_safety_language:
@@ -44,7 +57,7 @@ class AwsNormalizationService:
                 page_count=page_count,
                 sha256=job.sha256,
             ),
-            property=EntityRef(name=extraction.property_name),
+            property=EntityRef(name=self._clean_property_name(extraction.property_name)),
             unit=UnitRef(unit_number=extraction.unit_number),
             resident=EntityRef(name=extraction.resident_name),
             vendor=EntityRef(name=extraction.vendor_name),
@@ -67,9 +80,19 @@ class AwsNormalizationService:
             confidence=ConfidenceAssessment(overall=confidence),
             review=ReviewStatus(
                 required=bool(review_reasons),
-                reasons=list(dict.fromkeys(review_reasons)),
+                reasons=review_reasons,
             ),
         )
+
+    @classmethod
+    def _clean_property_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = " ".join(value.split()).strip(" :-")
+        normalized = re.sub(r"[^a-z0-9]+", " ", cleaned.lower()).strip()
+        if normalized in cls._property_label_fragments:
+            return None
+        return cleaned or None
 
 
 aws_normalization_service = AwsNormalizationService()

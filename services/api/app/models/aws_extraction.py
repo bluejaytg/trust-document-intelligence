@@ -19,6 +19,5 @@ class BedrockExtraction(BaseModel):
     invoice_amount: float | None = None
     source_pages: list[int] = Field(default_factory=list)
     confidence: float = 0.0
-    review_reasons: list[str] = Field(default_factory=list)
     prompt_injection_candidate: bool = False
     prohibited_safety_language: bool = False

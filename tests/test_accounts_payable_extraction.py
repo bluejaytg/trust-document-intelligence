@@ -63,3 +63,50 @@ STATEMENT
     assert len(record.accounts_payable.statement_entries) == 2
     assert record.accounts_payable.statement_entries[0].job_reference == "MEVIDEER"
     assert record.accounts_payable.statement_entries[1].job_reference is None
+
+
+def test_property_job_header_uses_following_reference_value() -> None:
+    record = make_record(DocumentType.INVOICE)
+    record.property.name = "/ Job"
+    text = """SYNTHETIC TEST INVOICE
+Vendor: Bluejay Test Hardware
+Invoice # SMOKE-1001
+Invoice Date: 08/13/2026
+Property / Job
+123 Test Street - Unit A
+Synthetic maintenance supplies
+SubTotal: $92.50
+Sales Tax: $7.50
+Total: $100.00
+"""
+
+    AccountsPayableExtractionService().enrich(record, [text])
+
+    transaction = record.accounts_payable.transactions[0]
+    assert transaction.invoice_number == "SMOKE-1001"
+    assert transaction.job_reference == "123 Test Street - Unit A"
+    assert transaction.subtotal == 92.5
+    assert transaction.sales_tax == 7.5
+    assert transaction.total == 100.0
+    assert record.property.name == "123 Test Street - Unit A"
+    assert record.financial.invoice_amount == 100.0
+    assert record.review.required is False
+
+
+def test_property_job_label_fragment_is_not_persisted_as_reference() -> None:
+    record = make_record(DocumentType.INVOICE)
+    record.property.name = "/ Job"
+    text = """SYNTHETIC TEST INVOICE
+Invoice # SMOKE-1001
+Property / Job
+Invoice Date: 08/13/2026
+Total: $100.00
+"""
+
+    AccountsPayableExtractionService().enrich(record, [text])
+
+    transaction = record.accounts_payable.transactions[0]
+    assert transaction.job_reference is None
+    assert record.property.name is None
+    assert record.review.required is True
+    assert "ap_property_mapping" in record.review.reasons
