@@ -1,0 +1,29 @@
+name: Sync Bolt UI Mirror
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/web/**'
+      - '.github/workflows/sync-bolt-ui-mirror.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    name: Refresh frontend-only branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source repository
+        uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 0
+
+      - name: Build frontend-only history
+        run: git subtree split --prefix=apps/web --branch=bolt-ui-build
+
+      - name: Push Bolt mirror branch
+        run: git push --force origin bolt-ui-build:bolt-ui-mirror
