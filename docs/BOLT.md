@@ -1,45 +1,52 @@
 # Bolt / StackBlitz Launch
 
-The repository is a Python/AWS monorepo with the React/Vite application under `apps/web`. A thin root `package.json` exists only so Bolt/StackBlitz can discover, install, and launch the frontend from the repository root without moving or duplicating the UI.
+The source repository is a Python/AWS monorepo. The React/Vite application remains authoritative under `apps/web` on `main`.
 
-## Import or refresh from GitHub
+Bolt should **not** use `main` as a two-way editing branch. A prior Bolt sync deleted frontend support files from the monorepo, so Bolt now gets a dedicated frontend-only branch:
 
-Import `bluejaytg/trust-document-intelligence` into Bolt through its GitHub/StackBlitz integration. If the project was imported before the root launcher was added, sync or refresh it from the latest `main` rather than creating a second copy.
+```text
+main
+└── apps/web          <- source of truth
+      │
+      │ GitHub Action: Sync Bolt UI Mirror
+      ▼
+bolt-ui-mirror        <- Bolt/StackBlitz publishing branch
+├── package.json
+├── package-lock.json
+├── index.html
+├── src/
+├── vite.config.ts
+└── ...
+```
 
-StackBlitz reads the root `package.json`, installs dependencies, and uses the configured `npm run dev` start command. The root `postinstall` delegates dependency installation to `apps/web`, and the root `dev` script starts Vite on `0.0.0.0` so the WebContainer preview can expose it.
+## Bolt branch to use
 
-## Manual launch
+Import `bluejaytg/trust-document-intelligence` through Bolt/StackBlitz's GitHub integration, then switch the project to:
 
-From the repository root:
+```text
+bolt-ui-mirror
+```
+
+Do not use `main` for the Bolt project. `main` contains the backend, infrastructure, tests, and the authoritative `apps/web` source.
+
+The mirror branch is refreshed automatically whenever `apps/web/**` changes on `main`. The sync workflow uses `git subtree split` so the mirror branch contains the frontend at repository root without copying backend or infrastructure files into Bolt.
+
+## Launch in Bolt
+
+From the mirror branch root:
 
 ```bash
 npm ci
 npm run dev
 ```
 
-You should not need to `cd apps/web` to launch the frontend in Bolt anymore.
-
-The root scripts intentionally delegate to the existing frontend:
-
-```text
-repo root package.json
-        ↓
-apps/web package.json
-        ↓
-Vite / React UI
-```
-
-The source frontend remains `apps/web`; the root package is only launch/developer tooling.
+Vite should be detected directly because `package.json`, `index.html`, and `src/` are at the repository root.
 
 ## Frontend environment
 
-The frontend environment file still lives at:
+On `bolt-ui-mirror`, create `.env` beside `package.json` using `.env.example` as the template.
 
-```text
-apps/web/.env
-```
-
-For the current working interactive demo, keep:
+For the current interactive demo, keep:
 
 ```text
 VITE_API_BASE_URL=http://localhost:8000
@@ -51,19 +58,12 @@ The API key must match the FastAPI demo key.
 
 ## Important hosting boundary
 
-A successful Bolt preview or publish proves the frontend can build and run. The current public Bolt-hosted UI is not yet the full cloud demo because the FastAPI read path still needs the DynamoDB cloud-state adapter and the frontend AWS upload path still needs final response-error handling.
+A successful Bolt preview or publish proves the frontend can build and run. It is not yet the complete public cloud demo because the hosted UI still needs a publicly reachable FastAPI read path backed by DynamoDB cloud state.
 
-Do not switch `VITE_UPLOAD_MODE` to `aws` until the UI → AWS → DynamoDB → API → UI loop has been completed and smoke-tested.
+Do not switch `VITE_UPLOAD_MODE` to `aws` until the UI -> AWS -> DynamoDB -> API -> UI loop has been completed and smoke-tested.
 
-## Troubleshooting
+## Source-control rule
 
-If a previously imported Bolt project still uses the old nested terminal command:
+GitHub `main` is authoritative. Make product/frontend changes in normal feature branches against `main`, pass CI, and merge them there. The mirror workflow then updates `bolt-ui-mirror` automatically.
 
-1. sync the project from GitHub `main`;
-2. stop any manually started Vite process;
-3. return to the repository root;
-4. run `npm ci`;
-5. run `npm run dev`;
-6. open the detected preview/port when Bolt offers it.
-
-Do not add a GitHub personal access token to the Bolt terminal just to launch this project; the repository should stay connected through Bolt/StackBlitz's GitHub integration.
+Do not manually copy Bolt-generated code back into `main`, and do not add a GitHub personal access token to the Bolt terminal just to launch or publish the UI.
