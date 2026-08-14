@@ -18,6 +18,31 @@ class AccountsPayableExtractionService:
         rf"(?im)^\s*([A-Za-z0-9-]+)\s+({_date})\s+(.+?)\s+"
         rf"({_money})\s+({_money})\s+([A-Za-z0-9-]+)\s+({_money})(?:\s+.*)?$"
     )
+    _reference_labels = {
+        "job",
+        "property",
+        "property job",
+        "job property",
+        "job number",
+        "property number",
+        "job reference",
+        "property reference",
+        "account job",
+    }
+    _non_reference_prefixes = (
+        "invoice",
+        "date",
+        "vendor",
+        "account",
+        "description",
+        "subtotal",
+        "sales tax",
+        "tax",
+        "total",
+        "amount due",
+        "buyer",
+        "unit",
+    )
 
     def enrich(self, record: NormalizedRecord, page_texts: list[str]) -> NormalizedRecord:
         if record.document_type not in {
@@ -26,6 +51,9 @@ class AccountsPayableExtractionService:
             DocumentType.VENDOR_STATEMENT,
         }:
             return record
+
+        if record.property.name and not self._meaningful_reference(record.property.name):
+            record.property.name = None
 
         full_text = "\n".join(page_texts)
         vendor_name = self._vendor_name(full_text)
@@ -59,9 +87,9 @@ class AccountsPayableExtractionService:
         job_refs = [item.job_reference for item in transactions]
         if all(self._meaningful_reference(value) for value in job_refs):
             self._remove_low_confidence(record, "property")
-            if len(transactions) == 1:
+            if len(transactions) == 1 and not self._meaningful_reference(record.property.name):
                 record.property.name = transactions[0].job_reference
-        elif not record.property.name and "property" not in record.review.reasons:
+        elif not self._meaningful_reference(record.property.name):
             self._add_review_reason(record, "ap_property_mapping")
 
         if record.document_type is DocumentType.INVOICE and any(
@@ -209,11 +237,28 @@ class AccountsPayableExtractionService:
             text,
             (
                 r"(?im)^\s*CUSTOMER PO#\s*:?\s*(.+?)\s*$",
-                r"(?im)^\s*(?:Job|Property)(?: Number| #| Reference)?\s*:?\s*(.+?)\s*$",
+                r"(?im)^\s*(?:Property\s*/\s*Job|Job\s*/\s*Property)\s*:\s*(.+?)\s*$",
+                r"(?im)^\s*(?:Job|Property)(?: Number| Reference)?\s*:\s*(.+?)\s*$",
+                r"(?im)^\s*(?:Job|Property)\s*#\s*(.+?)\s*$",
                 r"(?ims)ACCOUNT\s+JOB\s+Item\s+([A-Za-z0-9][A-Za-z0-9 .#'-]{1,40})",
             ),
         )
-        return self._clean_reference(value)
+        cleaned = self._clean_reference(value)
+        if cleaned:
+            return cleaned
+
+        lines = [line.strip() for line in text.splitlines()]
+        for index, line in enumerate(lines[:-1]):
+            if self._normalize_reference_label(line) not in self._reference_labels:
+                continue
+            for candidate in lines[index + 1 :]:
+                if not candidate:
+                    continue
+                cleaned = self._clean_reference(candidate)
+                if cleaned and not self._looks_like_non_reference_field(candidate):
+                    return cleaned
+                break
+        return None
 
     @staticmethod
     def _vendor_name(text: str) -> str | None:
@@ -256,18 +301,33 @@ class AccountsPayableExtractionService:
     def _amount(value: str) -> float:
         return float(value.replace(",", ""))
 
-    @staticmethod
-    def _clean_reference(value: str | None) -> str | None:
+    @classmethod
+    def _clean_reference(cls, value: str | None) -> str | None:
         if value is None:
             return None
         cleaned = " ".join(value.split()).strip(" :-")
-        if cleaned.lower() in {"", ".", "n/a", "na", "none", "unknown"}:
+        normalized = cls._normalize_reference_label(cleaned)
+        if normalized in {"", "n a", "na", "none", "unknown"}:
+            return None
+        if normalized in cls._reference_labels:
             return None
         return cleaned[:80]
 
+    @classmethod
+    def _meaningful_reference(cls, value: str | None) -> bool:
+        return cls._clean_reference(value) is not None
+
     @staticmethod
-    def _meaningful_reference(value: str | None) -> bool:
-        return bool(value and value.strip() not in {".", "-"})
+    def _normalize_reference_label(value: str) -> str:
+        return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+
+    @classmethod
+    def _looks_like_non_reference_field(cls, value: str) -> bool:
+        normalized = cls._normalize_reference_label(value)
+        return any(
+            normalized == prefix or normalized.startswith(f"{prefix} ")
+            for prefix in cls._non_reference_prefixes
+        )
 
     @staticmethod
     def _remove_low_confidence(record: NormalizedRecord, reason: str) -> None:
