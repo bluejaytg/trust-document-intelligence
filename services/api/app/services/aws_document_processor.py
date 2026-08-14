@@ -32,7 +32,7 @@ def _textract_client_request_token(*, bucket: str, object_key: str, sha256: str)
     token to bucket, key, and content hash preserves retry idempotency without
     creating collisions across distinct document uploads.
     """
-    material = f"{bucket}\0{object_key}\0{sha256}".encode("utf-8")
+    material = f"{bucket}\0{object_key}\0{sha256}".encode()
     return hashlib.sha256(material).hexdigest()
 
 
