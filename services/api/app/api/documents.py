@@ -22,7 +22,10 @@ async def upload_document(
     if runtime_repository.cloud_enabled:
         raise HTTPException(
             status_code=409,
-            detail="Direct document upload is disabled in cloud mode; use the upload-intent endpoint",
+            detail=(
+                "Direct document upload is disabled in cloud mode; "
+                "use the upload-intent endpoint"
+            ),
         )
     return await pipeline_service.process_upload(
         batch_id=batch_id,
