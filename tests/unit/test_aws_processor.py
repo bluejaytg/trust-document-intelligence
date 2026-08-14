@@ -30,12 +30,14 @@ class FakeS3:
 class FakeTextract:
     def __init__(self, pages=None):
         self.starts = 0
+        self.start_calls = []
         self.pages = pages or [
             "Email jane@example.com\nProperty: Oak Ridge\nUnit: 204\nTotal: $450"
         ]
 
     def start(self, **kwargs):
         self.starts += 1
+        self.start_calls.append(dict(kwargs))
         return "textract-1"
 
     def get_page_texts(self, job_id):
@@ -158,6 +160,54 @@ def test_intake_retry_resumes_uploaded_job_instead_of_stranding_it() -> None:
     state.textract_job = None
     processor.start_from_s3_event(event)
     assert state.jobs[document_id].state is CloudJobState.TEXTRACT_STARTED
+
+
+def test_textract_token_is_stable_for_retry_of_same_object() -> None:
+    processor, state, _ = _processor()
+    batch_id = uuid4()
+    document_id = uuid4()
+    event = _record(batch_id, document_id)
+
+    processor.start_from_s3_event(event)
+    first_token = processor.textract.start_calls[-1]["client_request_token"]
+
+    state.jobs[document_id].state = CloudJobState.UPLOADED
+    state.textract_job = None
+    processor.start_from_s3_event(event)
+    second_token = processor.textract.start_calls[-1]["client_request_token"]
+
+    assert first_token == second_token
+    assert len(first_token) == 64
+
+
+def test_textract_token_changes_for_same_content_at_different_object_keys() -> None:
+    processor, _, _ = _processor()
+    batch_id = uuid4()
+
+    processor.start_from_s3_event(_record(batch_id, uuid4()))
+    processor.start_from_s3_event(_record(batch_id, uuid4()))
+
+    first_token = processor.textract.start_calls[-2]["client_request_token"]
+    second_token = processor.textract.start_calls[-1]["client_request_token"]
+    assert first_token != second_token
+
+
+def test_textract_token_changes_when_content_changes_at_same_key() -> None:
+    processor, state, _ = _processor()
+    batch_id = uuid4()
+    document_id = uuid4()
+    event = _record(batch_id, document_id)
+
+    processor.start_from_s3_event(event)
+    first_token = processor.textract.start_calls[-1]["client_request_token"]
+
+    state.jobs[document_id].state = CloudJobState.UPLOADED
+    state.textract_job = None
+    processor.s3.body = b"%PDF-1.7 changed content"
+    processor.start_from_s3_event(event)
+    second_token = processor.textract.start_calls[-1]["client_request_token"]
+
+    assert first_token != second_token
 
 
 def test_completion_sanitizes_before_extractor_and_persists_record() -> None:
