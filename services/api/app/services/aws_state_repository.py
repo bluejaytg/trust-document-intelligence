@@ -3,6 +3,8 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
+from services.api.app.models.audit import AuditEvent
+from services.api.app.models.batch import Batch
 from services.api.app.models.cloud_job import CloudDocumentJob, CloudJobState
 from services.api.app.models.normalized_record import NormalizedRecord
 
@@ -17,8 +19,49 @@ class AwsStateRepository:
         return f"TENANT#{tenant_id}"
 
     @staticmethod
+    def _batch_sk(batch_id: UUID) -> str:
+        return f"BATCH#{batch_id}"
+
+    @staticmethod
     def _doc_sk(document_id: UUID) -> str:
         return f"DOC#{document_id}"
+
+    @staticmethod
+    def _record_sk(document_id: UUID) -> str:
+        return f"RECORD#{document_id}"
+
+    @staticmethod
+    def _audit_sk(batch_id: UUID, event: AuditEvent) -> str:
+        return f"AUDIT#{batch_id}#{event.occurred_at.isoformat()}#{event.event_id}"
+
+    def put_batch(self, batch: Batch) -> None:
+        self.table.put_item(
+            Item={
+                "pk": self._pk(batch.tenant_id),
+                "sk": self._batch_sk(batch.batch_id),
+                "entityType": "batch",
+                "tenantId": batch.tenant_id,
+                "batchId": str(batch.batch_id),
+                "privacyMode": batch.privacy_mode.value,
+                "createdAt": batch.created_at.isoformat(),
+                "expiresAt": self._expires_at(),
+            }
+        )
+
+    def get_batch(self, *, tenant_id: str, batch_id: UUID) -> Batch | None:
+        response = self.table.get_item(
+            Key={"pk": self._pk(tenant_id), "sk": self._batch_sk(batch_id)},
+            ConsistentRead=True,
+        )
+        item = response.get("Item")
+        if not item:
+            return None
+        return Batch(
+            batch_id=UUID(item["batchId"]),
+            tenant_id=item["tenantId"],
+            privacy_mode=item["privacyMode"],
+            created_at=item["createdAt"],
+        )
 
     def create_job_if_absent(self, job: CloudDocumentJob) -> bool:
         try:
@@ -37,6 +80,15 @@ class AwsStateRepository:
         )
         item = response.get("Item")
         return self._job_from_item(item) if item else None
+
+    def list_jobs_for_batch(
+        self, *, tenant_id: str, batch_id: UUID
+    ) -> list[CloudDocumentJob]:
+        return [
+            self._job_from_item(item)
+            for item in self._query_tenant_items(tenant_id)
+            if item.get("entityType") == "document_job" and item.get("batchId") == str(batch_id)
+        ]
 
     def claim_fingerprint(
         self, *, tenant_id: str, batch_id: UUID, sha256: str, document_id: UUID
@@ -145,14 +197,72 @@ class AwsStateRepository:
         self.table.put_item(
             Item={
                 "pk": self._pk(job.tenant_id),
-                "sk": f"RECORD#{job.document_id}",
+                "sk": self._record_sk(job.document_id),
                 "entityType": "record",
+                "tenantId": job.tenant_id,
                 "batchId": str(job.batch_id),
                 "documentId": str(job.document_id),
                 "record": record_payload,
                 "expiresAt": self._expires_at(),
             }
         )
+
+    def get_record(self, *, tenant_id: str, document_id: UUID) -> NormalizedRecord | None:
+        response = self.table.get_item(
+            Key={"pk": self._pk(tenant_id), "sk": self._record_sk(document_id)},
+            ConsistentRead=True,
+        )
+        item = response.get("Item")
+        if not item:
+            return None
+        return NormalizedRecord.model_validate(item["record"])
+
+    def list_records_for_batch(
+        self, *, tenant_id: str, batch_id: UUID
+    ) -> list[NormalizedRecord]:
+        return [
+            NormalizedRecord.model_validate(item["record"])
+            for item in self._query_tenant_items(tenant_id)
+            if item.get("entityType") == "record" and item.get("batchId") == str(batch_id)
+        ]
+
+    def put_audit_event(self, *, tenant_id: str, event: AuditEvent) -> None:
+        event_payload = json.loads(event.model_dump_json(), parse_float=Decimal)
+        self.table.put_item(
+            Item={
+                "pk": self._pk(tenant_id),
+                "sk": self._audit_sk(event.batch_id, event),
+                "entityType": "audit_event",
+                "tenantId": tenant_id,
+                "batchId": str(event.batch_id),
+                "event": event_payload,
+                "expiresAt": self._expires_at(),
+            }
+        )
+
+    def list_audit_events(self, *, tenant_id: str, batch_id: UUID) -> list[AuditEvent]:
+        events = [
+            AuditEvent.model_validate(item["event"])
+            for item in self._query_tenant_items(tenant_id)
+            if item.get("entityType") == "audit_event"
+            and item.get("batchId") == str(batch_id)
+        ]
+        return sorted(events, key=lambda event: event.occurred_at)
+
+    def _query_tenant_items(self, tenant_id: str) -> list[dict]:
+        items: list[dict] = []
+        kwargs = {
+            "KeyConditionExpression": "pk = :pk",
+            "ExpressionAttributeValues": {":pk": self._pk(tenant_id)},
+            "ConsistentRead": True,
+        }
+        while True:
+            response = self.table.query(**kwargs)
+            items.extend(response.get("Items", []))
+            last_key = response.get("LastEvaluatedKey")
+            if not last_key:
+                return items
+            kwargs["ExclusiveStartKey"] = last_key
 
     def _job_item(self, job: CloudDocumentJob) -> dict:
         item = {

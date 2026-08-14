@@ -8,6 +8,11 @@ resource "aws_cloudwatch_log_group" "completion" {
   retention_in_days = 14
 }
 
+resource "aws_cloudwatch_log_group" "api" {
+  name              = "/aws/lambda/${local.name_prefix}-api"
+  retention_in_days = 14
+}
+
 resource "aws_lambda_function" "intake" {
   function_name    = "${local.name_prefix}-intake"
   role             = aws_iam_role.intake.arn
@@ -58,6 +63,42 @@ resource "aws_lambda_function" "completion" {
   }
 
   depends_on = [aws_cloudwatch_log_group.completion]
+}
+
+resource "aws_lambda_function" "api" {
+  function_name    = "${local.name_prefix}-api"
+  role             = aws_iam_role.api.arn
+  runtime          = "python3.14"
+  handler          = "services.api.lambda_handler.handler"
+  filename         = var.lambda_zip_path
+  source_code_hash = var.lambda_source_code_hash
+  memory_size      = 512
+  timeout          = 30
+
+  reserved_concurrent_executions = 5
+
+  environment {
+    variables = {
+      APP_ENV                   = var.environment
+      AUTH_REQUIRED             = "true"
+      DEMO_API_KEY              = var.demo_api_key
+      DEMO_TENANT_ID            = "demo-tenant"
+      AWS_PROCESSING_ENABLED    = "true"
+      CLOUD_STATE_ENABLED       = "true"
+      DOCUMENT_BUCKET           = aws_s3_bucket.documents.bucket
+      STATE_TABLE               = aws_dynamodb_table.state.name
+      DOCUMENT_KMS_KEY_ARN      = aws_kms_key.documents.arn
+      CORS_ALLOWED_ORIGINS      = var.cors_allowed_origins_csv
+      CORS_ALLOWED_ORIGIN_REGEX = var.cors_allowed_origin_regex
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.api]
+}
+
+resource "aws_lambda_function_url" "api" {
+  function_name      = aws_lambda_function.api.function_name
+  authorization_type = "NONE"
 }
 
 resource "aws_lambda_event_source_mapping" "intake" {

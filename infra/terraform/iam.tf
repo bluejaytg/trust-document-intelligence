@@ -52,6 +52,11 @@ resource "aws_iam_role" "completion" {
   assume_role_policy = data.aws_iam_policy_document.lambda_trust.json
 }
 
+resource "aws_iam_role" "api" {
+  name               = "${local.name_prefix}-api"
+  assume_role_policy = data.aws_iam_policy_document.lambda_trust.json
+}
+
 data "aws_iam_policy_document" "intake_runtime" {
   statement {
     sid       = "ConsumeOnlyIntakeQueue"
@@ -171,4 +176,58 @@ data "aws_iam_policy_document" "completion_runtime" {
 resource "aws_iam_role_policy" "completion_runtime" {
   role   = aws_iam_role.completion.id
   policy = data.aws_iam_policy_document.completion_runtime.json
+}
+
+data "aws_iam_policy_document" "api_runtime" {
+  statement {
+    sid = "ReadWriteTenantState"
+    actions = [
+      "dynamodb:GetItem",
+      "dynamodb:PutItem",
+      "dynamodb:UpdateItem",
+      "dynamodb:Query",
+    ]
+    resources = [aws_dynamodb_table.state.arn]
+  }
+
+  statement {
+    sid       = "PresignedDocumentUpload"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.documents.arn}/tenants/*"]
+  }
+
+  statement {
+    sid       = "EncryptUploadedDocumentsThroughS3"
+    actions   = ["kms:GenerateDataKey", "kms:DescribeKey"]
+    resources = [aws_kms_key.documents.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["s3.${data.aws_region.current.name}.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid       = "DecryptStateTableThroughDynamoDB"
+    actions   = ["kms:Decrypt", "kms:DescribeKey"]
+    resources = [aws_kms_key.documents.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["dynamodb.${data.aws_region.current.name}.amazonaws.com"]
+    }
+  }
+
+  statement {
+    sid       = "WriteOwnLogs"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.api.arn}:*"]
+  }
+}
+
+resource "aws_iam_role_policy" "api_runtime" {
+  role   = aws_iam_role.api.id
+  policy = data.aws_iam_policy_document.api_runtime.json
 }

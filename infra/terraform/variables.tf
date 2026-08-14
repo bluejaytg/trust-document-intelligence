@@ -33,6 +33,29 @@ variable "lambda_source_code_hash" {
   nullable    = true
 }
 
+variable "demo_api_key" {
+  description = "Demo API key required by the public FastAPI Lambda. This is a demo access control, not end-user authentication."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = length(trimspace(var.demo_api_key)) >= 16
+    error_message = "demo_api_key must contain at least 16 characters."
+  }
+}
+
+variable "cors_allowed_origins_csv" {
+  description = "Comma-separated exact browser origins allowed by FastAPI CORS."
+  type        = string
+  default     = "http://localhost:5173"
+}
+
+variable "cors_allowed_origin_regex" {
+  description = "Regex for Bolt and StackBlitz preview/host origins allowed by FastAPI CORS."
+  type        = string
+  default     = "^https://([A-Za-z0-9-]+\\.)*(bolt\\.host|webcontainer-api\\.io|webcontainer\\.io)$"
+}
+
 variable "raw_document_retention_days" {
   description = "Days to retain uploaded source documents before automatic deletion."
   type        = number

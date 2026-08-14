@@ -7,7 +7,8 @@ from pydantic import BaseModel, Field
 from services.api.app.config import settings
 from services.api.app.integrations.aws.s3 import AwsS3ObjectStorage
 from services.api.app.security.auth import Principal, require_principal
-from services.api.app.services.repository import repository
+from services.api.app.services.audit_service import audit_service
+from services.api.app.services.runtime_repository import runtime_repository
 
 router = APIRouter(prefix="/batches", tags=["uploads"])
 PrincipalDependency = Annotated[Principal, Depends(require_principal)]
@@ -32,7 +33,7 @@ def create_upload_intent(
     payload: UploadIntentRequest,
     principal: PrincipalDependency,
 ) -> UploadIntentResponse:
-    batch = repository.get_batch(batch_id, principal.tenant_id)
+    batch = runtime_repository.get_batch(batch_id, principal.tenant_id)
     if batch is None:
         raise HTTPException(status_code=404, detail="Batch not found")
     if payload.content_type != "application/pdf" or not payload.filename.lower().endswith(".pdf"):
@@ -57,6 +58,14 @@ def create_upload_intent(
         filename=payload.filename,
         privacy_mode=batch.privacy_mode,
         content_type=payload.content_type,
+    )
+    audit_service.record(
+        batch_id=batch_id,
+        document_id=document_id,
+        event_type="upload_intent_created",
+        actor_subject=principal.subject,
+        metadata={"content_type": payload.content_type},
+        tenant_id=principal.tenant_id,
     )
     return UploadIntentResponse(
         document_id=document_id,

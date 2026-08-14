@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 
     aws_region: str = "us-east-1"
     aws_processing_enabled: bool = False
+    cloud_state_enabled: bool = False
     document_bucket: str | None = None
     state_table: str | None = None
     intake_queue_url: str | None = None
@@ -19,6 +20,9 @@ class Settings(BaseSettings):
     textract_sns_topic_arn: str | None = None
     textract_publish_role_arn: str | None = None
     document_kms_key_arn: str | None = None
+
+    cors_allowed_origins: str = "http://localhost:5173"
+    cors_allowed_origin_regex: str | None = None
 
     textract_enabled: bool = False
     comprehend_enabled: bool = False
@@ -32,6 +36,10 @@ class Settings(BaseSettings):
     max_batch_pages: int = Field(default=100, ge=1)
     max_concurrent_documents: int = Field(default=5, ge=1)
     default_privacy_mode: str = "sanitized"
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_allowed_origins.split(",") if origin.strip()]
 
 
 settings = Settings()
