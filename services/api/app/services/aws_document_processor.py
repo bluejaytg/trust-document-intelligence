@@ -23,6 +23,19 @@ class ProcessingLeaseBusy(RuntimeError):
     pass
 
 
+def _textract_client_request_token(*, bucket: str, object_key: str, sha256: str) -> str:
+    """Return a stable Textract token scoped to one object version.
+
+    Textract only permits a ClientRequestToken to be reused when every request
+    parameter is identical. Content hashes alone are therefore too broad: the
+    same PDF can legitimately be uploaded under a different S3 key. Scoping the
+    token to bucket, key, and content hash preserves retry idempotency without
+    creating collisions across distinct document uploads.
+    """
+    material = f"{bucket}\0{object_key}\0{sha256}".encode("utf-8")
+    return hashlib.sha256(material).hexdigest()
+
+
 class AwsDocumentProcessor:
     def __init__(
         self,
@@ -99,7 +112,11 @@ class AwsDocumentProcessor:
         textract_job_id = self.textract.start(
             bucket=bucket,
             object_key=job.object_key,
-            client_request_token=sha256,
+            client_request_token=_textract_client_request_token(
+                bucket=bucket,
+                object_key=job.object_key,
+                sha256=sha256,
+            ),
             job_tag=str(job.document_id),
         )
         job.textract_job_id = textract_job_id
