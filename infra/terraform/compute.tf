@@ -75,7 +75,7 @@ resource "aws_lambda_function" "api" {
   memory_size      = 512
   timeout          = 30
 
-  reserved_concurrent_executions = 5
+  reserved_concurrent_executions = -1
 
   environment {
     variables = {
