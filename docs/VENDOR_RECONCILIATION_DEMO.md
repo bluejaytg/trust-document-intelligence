@@ -53,7 +53,8 @@ Standard reconciliation CSV
 - Standard CSV is the only accounting handoff implemented for this demo.
 - QuickBooks and Quicken-specific CSV column mappings are a possible future enhancement. No direct QuickBooks or Quicken integration is implemented.
 - No payment execution, check creation, spend authorization, or PMS write belongs in this feature.
-- AWS deployment remains separate. The local demo must remain usable before AWS is enabled.
+- The AWS processing plane is deployed and smoke-tested, but the interactive demo remains in local upload mode until the API cloud-state adapter is complete.
+- LLM output extracts document facts; deterministic application code controls reconciliation and review routing.
 
 ## Case-study story
 
@@ -62,6 +63,29 @@ Use the demo to show the operational outcome rather than the AI mechanism:
 > A property manager was receiving vendor invoices and store receipts outside the property-management system. We built a document workflow that separates transactions from invoice bundles, assigns the available property/job reference, compares them with the vendor statement, flags exceptions, and produces a clean CSV for the next accounting step.
 
 This keeps the example credible and transferable: another property manager may use different vendors or accounting software but still have the same document-to-reconciliation problem.
+
+## Recommended live demo
+
+For a customer-facing walkthrough today, run the React/FastAPI application with:
+
+```text
+VITE_UPLOAD_MODE=local
+```
+
+Use sanitized or customer-authorized documents that remain outside GitHub. The AWS path is available as a technical processing-plane proof, but the cloud-state UI bridge is intentionally not treated as complete yet.
+
+### Happy-path case-study target
+
+The sanitized Youngblood-style happy path should demonstrate:
+
+```text
+10 invoice transactions
+10 statement rows
+10 / 10 matched
+$639.01 invoice total
+$639.01 statement activity
+0 reconciliation exceptions
+```
 
 ## Demo acceptance criteria
 
@@ -75,3 +99,5 @@ This keeps the example credible and transferable: another property manager may u
 8. Blank/placeholder property references are surfaced as mapping exceptions.
 9. The reconciliation CSV contains only structured output; source PDFs are not embedded in the export.
 10. Existing document review, privacy, audit, and generic export behavior continues to work.
+11. Model-authored prose does not independently determine `review_required`; review routing is controlled by application rules.
+12. The AWS synthetic single-invoice smoke test can reach `completed` and persist a normalized DynamoDB record without requiring the interactive UI path.
