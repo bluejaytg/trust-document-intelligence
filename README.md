@@ -8,136 +8,106 @@ Privacy-aware document intelligence for property operations.
 
 ## Current Status
 
-The repository is now in a working demo state.
+T.R.U.S.T. Document Intelligence is now running as a live end-to-end demo.
 
-- **Local application demo:** ready.
-- **AWS document-processing plane:** deployed in `dev` and smoke-tested end to end.
-- **AWS smoke result:** synthetic invoice reached `completed` and produced a normalized DynamoDB record.
-- **Vendor reconciliation:** implemented for invoices, receipts, and vendor statements.
-- **Deterministic review routing:** implemented; model-authored prose no longer determines review state.
-- **CI:** Python 3.11, Python 3.12, Terraform static validation, and frontend checks are green on merged work.
-- **Frontend cloud-state integration:** not complete yet, so the polished demo should still use `VITE_UPLOAD_MODE=local`.
+- **React/Vite frontend:** working and ready to publish through Bolt Hosting.
+- **Frontend source of truth:** `apps/web` on `main`.
+- **Bolt mirror:** `bolt-ui-mirror`, refreshed automatically from `apps/web` by GitHub Actions.
+- **Public API bridge:** deployed to AWS Lambda Function URL in `dev`.
+- **Cloud state:** FastAPI reads and writes the deployed DynamoDB-backed batch/document state.
+- **AWS processing plane:** deployed and smoke-tested end to end.
+- **Browser upload path:** presigned S3 PUT with SigV4 and SSE-KMS.
+- **Textract + Bedrock:** working in the live pipeline.
+- **Vendor reconciliation:** working for invoices, receipts, and vendor statements.
+- **Multi-invoice PDFs:** one source PDF can produce multiple invoice transactions and export one row per invoice.
+- **Exports:** generic CSV, generic XLSX, and vendor reconciliation CSV are working.
+- **CI:** Python 3.11, Python 3.12, Terraform validation, and frontend checks are green.
 
-The AWS processing plane has been proven independently. Do **not** switch the UI to AWS mode until the API can read cloud job/record state from DynamoDB and the frontend AWS upload path has explicit response-error handling.
+The current deployment is a **demo/pilot environment**, not a production authentication model. The frontend uses a dedicated demo API key and that key must be treated as browser-visible and rotated when appropriate.
 
 ## What the Product Does
 
-The immediate demo wedge is:
+The immediate product wedge is:
 
 > **Vendor Invoice & Receipt Intelligence for Property Managers**
 
-Drop in vendor statements, invoice PDFs, and receipt PDFs. Document Intelligence separates transactions, extracts invoice and property/job details, reconciles invoices against the monthly vendor statement, flags anything missing or inconsistent, and produces a clean reconciliation export without re-keying the source documents.
+Property teams upload invoice/receipt PDFs and vendor statements. T.R.U.S.T. Document Intelligence:
 
-The application does **not** authorize spend, dispatch vendors, approve invoices, create checks, or execute payments.
+1. validates and stores the source PDF;
+2. extracts text with AWS Textract;
+3. applies the configured privacy mode;
+4. classifies the document;
+5. uses Bedrock for structured extraction;
+6. deterministically extracts accounts-payable transaction details;
+7. reconciles invoice transactions against vendor statement lines;
+8. routes exceptions to review using deterministic rules;
+9. exposes the result through the FastAPI cloud-state bridge; and
+10. exports clean CSV/XLSX evidence for downstream accounting workflows.
 
-## Run the Demo Now
+The application does **not** authorize spend, dispatch vendors, approve invoices, create checks, or execute payments. Those decisions belong to the separate T.R.U.S.T. Engine.
 
-### Recommended demo path: local UI + local API
-
-Use this path for a customer, partner, interview, or product walkthrough today. It gives you the full upload, review, reconciliation, and export experience without depending on the unfinished cloud-state UI bridge.
-
-### Prerequisites
-
-- Python 3.11+
-- Node.js 22+
-- Git
-
-Clone the repository and enter it:
-
-```bash
-git clone https://github.com/bluejaytg/trust-document-intelligence.git
-cd trust-document-intelligence
-```
-
-### 1. Configure the backend
-
-Create `.env` from the example:
-
-```bash
-cp .env.example .env
-```
-
-For a demo, keep AWS processing disabled and set a demo API key:
+## Live Demo Architecture
 
 ```text
-APP_ENV=development
-AUTH_REQUIRED=true
-DEMO_API_KEY=trust-demo-local
-DEMO_TENANT_ID=demo-tenant
-AWS_PROCESSING_ENABLED=false
-TEXTRACT_ENABLED=false
-COMPREHEND_ENABLED=false
-BEDROCK_ENABLED=false
+Bolt-hosted React UI
+        ↓ HTTPS
+AWS Lambda Function URL
+        ↓
+FastAPI cloud-state bridge
+        ↓
+Create batch / issue presigned upload
+        ↓
+Private SSE-KMS S3
+        ↓
+Intake SQS
+        ↓
+Intake Lambda
+        ↓
+AWS Textract
+        ↓
+SNS → Completion SQS
+        ↓
+Completion Lambda
+        ↓
+Privacy sanitization
+        ↓
+Bedrock structured extraction
+        ↓
+Deterministic AP enrichment + review routing
+        ↓
+DynamoDB
+        ↓
+FastAPI cloud-state reads
+        ↓
+React polling / reconciliation / export
 ```
 
-Use a different demo key if the repository is being shown outside your own machine.
+Each uploaded PDF remains an independent source document and processing job. A batch is an aggregation boundary, not one large model prompt.
 
-### 2. Start the FastAPI backend
-
-From the repository root:
-
-```bash
-python -m pip install -e '.[dev,aws]'
-uvicorn services.api.app.main:app --reload --port 8000
-```
-
-Verify:
-
-```text
-GET http://localhost:8000/health
-```
-
-### 3. Configure the frontend
-
-In a second terminal:
-
-```bash
-cd apps/web
-cp .env.example .env
-```
-
-Set:
-
-```text
-VITE_API_BASE_URL=http://localhost:8000
-VITE_API_KEY=trust-demo-local
-VITE_UPLOAD_MODE=local
-```
-
-The frontend key must match `DEMO_API_KEY` in the backend `.env`.
-
-### 4. Start the frontend
-
-```bash
-npm ci
-npm run dev
-```
-
-Open:
-
-```text
-http://localhost:5173
-```
-
-### 5. Walk through the demo
-
-Use sanitized or customer-authorized documents. Do not commit real customer documents to the repository.
+## Demo Walkthrough
 
 Recommended sequence:
 
-1. Create a batch.
-2. Upload invoice/receipt PDFs.
-3. Upload the corresponding vendor statement.
-4. Show the extracted vendor, invoice number, date, property/job reference, subtotal/tax/total, and source page.
-5. Open vendor reconciliation.
-6. Show deterministic statuses such as `matched`, `missing_invoice`, `amount_mismatch`, `unlisted_invoice`, `duplicate_invoice`, or property/job mapping review.
-7. Correct an exception in human review if useful for the story.
-8. Export the reconciliation CSV.
-9. Close with the boundary: Document Intelligence creates trusted evidence; the separate T.R.U.S.T. Engine governs authorization and execution.
+1. Create a new batch.
+2. Select a privacy mode such as `sanitized`.
+3. Upload invoice/receipt PDF(s).
+4. Upload the corresponding vendor statement.
+5. Watch the document state update through the live AWS pipeline.
+6. Show extracted vendor, invoice number, date, property/job reference, amount, and source page.
+7. Open Vendor Reconciliation.
+8. Show deterministic statuses such as:
+   - `matched`
+   - `missing_invoice`
+   - `amount_mismatch`
+   - `unlisted_invoice`
+   - `duplicate_invoice`
+   - property/job mapping review
+9. Export the reconciliation CSV or batch CSV/XLSX.
+10. Close with the product boundary: Document Intelligence creates trusted evidence; the T.R.U.S.T. Engine governs authorization and execution.
 
-### Target case-study outcome
+### Happy-path acceptance target
 
-For the sanitized Youngblood-style happy-path demo, the acceptance target is:
+For the sanitized Youngblood-style demo case:
 
 ```text
 10 invoice transactions
@@ -148,66 +118,125 @@ $639.01 statement activity
 0 reconciliation exceptions
 ```
 
-The real source documents should remain outside GitHub.
+Real source documents should remain outside GitHub.
 
-## AWS Demo / Technical Proof
+## Multi-Invoice PDF Handling
 
-The AWS backend is deployed and proven, but it is currently a **processing-plane demo**, not the recommended customer-facing UI path.
+A single source PDF may contain multiple independent invoices. The extraction layer stores those as separate AP transactions while preserving the original source document.
 
-Current cloud flow:
+For example:
 
 ```text
-PDF
-  → private SSE-KMS S3
-  → intake SQS
-  → intake Lambda
-  → asynchronous Textract
-  → SNS
-  → completion SQS
-  → completion Lambda
-  → privacy sanitization
-  → Bedrock structured extraction
-  → deterministic AP enrichment/review routing
-  → DynamoDB job + normalized record
+Reprints-10-2606-210061.pdf
+        ├── page 1  → invoice transaction 1
+        ├── page 2  → invoice transaction 2
+        ├── page 3  → invoice transaction 3
+        ├── ...
+        └── page 10 → invoice transaction 10
 ```
 
-The current Bedrock deployment uses the US geographic inference profile:
+The generic CSV/XLSX export now emits **one row per detected invoice/receipt transaction** rather than collapsing the whole PDF into one aggregate row.
+
+Transaction-level export fields include, when available:
+
+- source file;
+- document type;
+- invoice number;
+- transaction date;
+- property/job reference;
+- unit;
+- vendor;
+- buyer;
+- category;
+- risk category;
+- description;
+- estimated cost;
+- invoice amount;
+- privacy mode;
+- confidence;
+- review-required state; and
+- source page.
+
+Vendor statements and non-AP documents remain represented at the source-document level in the generic export.
+
+## Vendor Reconciliation
+
+The AP extraction layer can capture:
+
+- vendor;
+- invoice number;
+- transaction date;
+- due date;
+- property/job/customer-PO reference;
+- buyer;
+- subtotal;
+- sales tax;
+- total;
+- source page;
+- statement date;
+- statement balance; and
+- account number.
+
+Reconciliation is deterministic after extraction.
+
+Invoice-number keys are normalized, amount comparisons use a fixed tolerance, duplicate invoice candidates are surfaced, and unresolved property/job references are routed to review instead of being guessed.
+
+See `docs/VENDOR_RECONCILIATION_DEMO.md` for the case-study workflow and acceptance criteria.
+
+## AWS Deployment
+
+The AWS environment is deployed through GitHub Actions using OIDC. No long-lived AWS access keys are required in the repository.
+
+The current Bedrock deployment uses:
 
 ```text
 us.anthropic.claude-haiku-4-5-20251001-v1:0
 ```
 
-A successful synthetic smoke test produced:
-
-- terminal document state: `completed`;
-- document type: `invoice`;
-- invoice number: `SMOKE-1001`;
-- invoice amount: `100.00`;
-- normalized record persisted in DynamoDB;
-- deterministic review routing with no arbitrary LLM review prose.
-
-For redeployment, use **GitHub → Actions → AWS Document Processing Deploy → Run workflow** with `command=plan` or `command=apply`, `environment=dev`, the inference-profile ID above, and the exact allowed Bedrock profile/model ARNs for the AWS account.
-
-See `docs/AWS_DEPLOYMENT_RUNBOOK.md` for the current console-first deployment and smoke-test procedure.
-
-## Known Cloud Integration Gap
-
-The asynchronous AWS workers write document jobs and normalized records to DynamoDB, while the current FastAPI batch/document/record views still use the local repository for the interactive application.
-
-Therefore:
+Deploy through:
 
 ```text
-VITE_UPLOAD_MODE=local   ← use for the working UI demo
-VITE_UPLOAD_MODE=aws     ← do not enable yet
+GitHub
+→ Actions
+→ AWS Document Processing Deploy
+→ Run workflow
 ```
 
-The next cloud integration milestone is:
+Use `command=plan` to inspect changes and `command=apply` to deploy after review.
 
-1. add a DynamoDB-backed/read-through cloud-state adapter to the API;
-2. expose cloud-generated jobs and normalized records through the existing `/v1` read contracts;
-3. harden the frontend presigned S3 `PUT` error path;
-4. smoke-test the full UI → AWS → UI loop;
-5. then enable AWS upload mode.
+The deployment creates/updates the API Lambda and worker runtime package and exposes Terraform outputs including `api_base_url`.
+
+See `docs/AWS_DEPLOYMENT_RUNBOOK.md` for the console-first deployment, smoke-test, and rollback procedure.
+
+## Frontend / Bolt Workflow
+
+`main` remains the engineering source of truth.
+
+```text
+feature branch
+      ↓
+GitHub main
+      ↓
+apps/web
+      ↓
+Sync Bolt UI Mirror workflow
+      ↓
+bolt-ui-mirror
+      ↓
+Bolt Preview / Publish
+```
+
+Do not use `bolt-ui-mirror` as the primary development branch. It exists so Bolt can consume a frontend-only repository shape without importing the full monorepo.
+
+The frontend AWS-mode environment requires:
+
+```text
+VITE_API_BASE_URL=<terraform api_base_url>
+VITE_API_KEY=<dedicated demo API key>
+VITE_UPLOAD_MODE=aws
+```
+
+`VITE_API_KEY` is shipped to the browser by Vite. It is acceptable only as a temporary demo gate and must not be treated as a production secret.
 
 ## Responsibility Boundary
 
@@ -223,7 +252,7 @@ Document Intelligence owns:
 - deterministic document reconciliation;
 - deterministic confidence/review flags;
 - human correction;
-- audit events;
+- audit events; and
 - CSV/XLSX export.
 
 Document Intelligence does **not** own:
@@ -233,98 +262,10 @@ Document Intelligence does **not** own:
 - hard-stop authorization decisions;
 - vendor dispatch;
 - invoice approval;
-- payment execution or check creation;
+- payment execution or check creation; or
 - AppFolio/Yardi operational execution.
 
 Those decisions belong to the separate T.R.U.S.T. Engine.
-
-## Architecture
-
-### Local interactive flow
-
-```text
-Authenticated caller
-  → Create batch
-  → Upload PDF(s)
-  → Validate + fingerprint
-  → Duplicate detection
-  → Extract text
-  → Privacy sanitization
-  → Classification + structured extraction
-  → Normalized record
-  → AP transaction enrichment
-  → Deterministic reconciliation
-  → Deterministic review routing
-  → Human correction
-  → CSV/XLSX export
-```
-
-### AWS processing flow
-
-```text
-S3 upload
-  → SQS intake
-  → Intake Lambda
-  → Textract
-  → SNS/SQS completion
-  → Completion Lambda
-  → Comprehend privacy sanitization when required
-  → Bedrock structured extraction
-  → deterministic AP enrichment/review routing
-  → DynamoDB
-```
-
-Each PDF is an independent processing job. A batch is an aggregation boundary, not one large model prompt.
-
-## Vendor Reconciliation
-
-Extracted transaction fields include, when available:
-
-- vendor;
-- invoice number;
-- transaction date;
-- due date;
-- property/job/customer-PO reference;
-- buyer;
-- subtotal;
-- sales tax;
-- total;
-- source page;
-- statement date;
-- statement balance;
-- account number.
-
-A multi-page invoice bundle can produce multiple transactions while preserving the source document and page for each transaction.
-
-Reconciliation is deterministic after extraction and can produce:
-
-- `matched`
-- `missing_invoice`
-- `amount_mismatch`
-- `unlisted_invoice`
-- `duplicate_invoice`
-- property/job mapping exceptions
-
-Invoice number matching is normalized, amounts are verified independently, and unresolved property/job values are reviewed rather than guessed.
-
-See `docs/VENDOR_RECONCILIATION_DEMO.md` for the case-study workflow and acceptance criteria.
-
-## Accounting Handoff
-
-Implemented:
-
-- generic batch CSV;
-- generic batch XLSX;
-- vendor reconciliation CSV.
-
-Not implemented by design:
-
-- direct QuickBooks integration;
-- direct Quicken integration;
-- payment execution;
-- check creation.
-
-QuickBooks- or Quicken-specific CSV mappings can be added later without changing the document-intelligence core.
 
 ## Zero Trust Design
 
@@ -341,9 +282,11 @@ Key controls include:
 - no invented external-system identifiers;
 - deterministic review routing rather than model-authored review decisions;
 - audit events that exclude raw PDF text;
+- private SSE-KMS S3 storage;
+- DynamoDB-backed state;
 - split AWS runtime roles;
-- private encrypted S3/DynamoDB state;
-- DLQs and durable asynchronous processing;
+- SQS/SNS asynchronous processing with DLQs;
+- SigV4 browser uploads for SSE-KMS objects; and
 - GitHub OIDC deployment with no long-lived AWS keys.
 
 See `docs/ZERO_TRUST.md` for deeper design notes.
@@ -381,28 +324,58 @@ GET   /v1/batches/{batch_id}/export?format=csv
 POST  /v1/batches/{batch_id}/uploads
 ```
 
-`POST /v1/batches/{batch_id}/uploads` is the AWS presigned-upload contract. Keep the frontend in local mode until the cloud-state bridge is complete.
+`POST /v1/batches/{batch_id}/uploads` returns the AWS presigned-upload contract used by the browser in `VITE_UPLOAD_MODE=aws`.
+
+## Local Development
+
+A local mode remains available for development and deterministic integration testing.
+
+Backend:
+
+```bash
+cp .env.example .env
+python -m pip install -e '.[dev,aws]'
+uvicorn services.api.app.main:app --reload --port 8000
+```
+
+Frontend:
+
+```bash
+cd apps/web
+cp .env.example .env
+npm ci
+npm run dev
+```
+
+For local mode, use matching backend/frontend demo keys and set:
+
+```text
+VITE_API_BASE_URL=http://localhost:8000
+VITE_UPLOAD_MODE=local
+```
 
 ## Repository Layout
 
 ```text
 apps/web/                 React + TypeScript frontend
-services/api/             FastAPI backend
+services/api/             FastAPI backend and cloud-state API
 services/aws_runtime/     AWS Lambda handlers/runtime wiring
 infra/                    Terraform and AWS bootstrap files
 docs/                     Architecture, security, deployment, and demo notes
-tests/                    Backend and integration tests
-.github/workflows/        CI and AWS deployment workflows
+tests/                    Backend, integration, and regression tests
+.github/workflows/        CI, AWS deployment, and Bolt mirror sync
 ```
 
 ## Testing and CI
 
-The repository uses sanitized synthetic fixtures; real customer/vendor documents should not be committed.
+The repository uses sanitized synthetic fixtures. Real customer/vendor documents should not be committed.
 
 Coverage includes:
 
 - local PDF → FastAPI → normalized record → review → export;
+- live-cloud API contracts;
 - invoice-bundle transaction extraction;
+- multi-invoice PDF export flattening;
 - vendor-statement classification;
 - multiple statement row shapes;
 - exact reconciliation matches;
@@ -414,14 +387,32 @@ Coverage includes:
 - Bedrock structured-output handling;
 - DynamoDB numeric serialization;
 - deterministic review routing;
-- the synthetic `Property / Job` extraction regression that previously produced `/ Job`.
+- presigned S3 SigV4 behavior; and
+- the synthetic `Property / Job` regression that previously produced `/ Job`.
 
 GitHub Actions validates:
 
 1. Python 3.11 — install, lint, tests;
 2. Python 3.12 — install, lint, tests;
-3. Terraform — format/init/validate;
+3. Terraform — format/init/validate; and
 4. Frontend — install, lint, typecheck, tests, build.
+
+## Accounting Handoff
+
+Implemented:
+
+- generic batch CSV;
+- generic batch XLSX;
+- vendor reconciliation CSV.
+
+Not implemented by design:
+
+- direct QuickBooks integration;
+- direct Quicken integration;
+- payment execution; and
+- check creation.
+
+QuickBooks- or Quicken-specific CSV mappings can be added later without changing the document-intelligence core.
 
 ## Design Rules
 
@@ -449,4 +440,19 @@ T.R.U.S.T. Engine
 Deterministic authorization / execution / audit
 ```
 
-Document Intelligence can provide vendor, invoice number, invoice amount, statement amount, property/job reference, source-document references, reconciliation status, and review/confidence evidence. The T.R.U.S.T. Engine can then evaluate that evidence against operational policy without asking an LLM to authorize the outcome.
+Document Intelligence provides trusted evidence such as vendor, invoice number, invoice amount, statement amount, property/job reference, source-document references, reconciliation status, and confidence/review evidence.
+
+The separate T.R.U.S.T. Engine can evaluate that evidence against operational policy without asking an LLM to authorize the outcome.
+
+## Next Milestone After the Demo
+
+The next target is **pilot-ready**, not more demo features.
+
+Priority work after the demo:
+
+1. replace the browser-visible demo API key with production authentication/authorization;
+2. add explicit users/organizations and stronger tenant isolation controls;
+3. create separate staging/production environments;
+4. harden observability, rate limiting, backup/recovery, and audit retention;
+5. expand reconciliation edge-case tests with real-world sanitized fixtures; and
+6. run a measured pilot with a property-management operator before widening into AppFolio/Yardi execution.
