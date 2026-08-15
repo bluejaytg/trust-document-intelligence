@@ -148,7 +148,10 @@ def test_local_pdf_to_review_to_export_flow() -> None:
     assert xlsx_response.status_code == 200
     workbook = load_workbook(BytesIO(xlsx_response.content), read_only=True)
     sheet = workbook["Document Intelligence"]
-    xlsx_headers = [sheet.cell(row=1, column=column).value for column in range(1, sheet.max_column + 1)]
+    xlsx_headers = [
+        sheet.cell(row=1, column=column).value
+        for column in range(1, sheet.max_column + 1)
+    ]
     xlsx_row = {
         header: sheet.cell(row=2, column=column).value
         for column, header in enumerate(xlsx_headers, start=1)
