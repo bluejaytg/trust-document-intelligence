@@ -33,8 +33,15 @@ class ExportService:
         rows: list[list[object]] = []
         for record in records:
             transactions = record.accounts_payable.transactions
-            if record.document_type in {DocumentType.INVOICE, DocumentType.RECEIPT} and transactions:
-                rows.extend(self._transaction_row(record, transaction) for transaction in transactions)
+            is_ap_source = record.document_type in {
+                DocumentType.INVOICE,
+                DocumentType.RECEIPT,
+            }
+            if is_ap_source and transactions:
+                rows.extend(
+                    self._transaction_row(record, transaction)
+                    for transaction in transactions
+                )
             else:
                 rows.append(self._record_row(record))
         return rows
