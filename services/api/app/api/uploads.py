@@ -27,6 +27,19 @@ class UploadIntentResponse(BaseModel):
     expires_in_seconds: int
 
 
+def _create_s3_client():
+    import boto3
+    from botocore.config import Config
+
+    # SSE-KMS presigned PUTs must use AWS Signature Version 4. In us-east-1,
+    # botocore can otherwise generate a legacy S3 presign that S3 rejects with HTTP 400.
+    return boto3.client(
+        "s3",
+        region_name=settings.aws_region,
+        config=Config(signature_version="s3v4"),
+    )
+
+
 @router.post("/{batch_id}/uploads", response_model=UploadIntentResponse)
 def create_upload_intent(
     batch_id: UUID,
@@ -43,11 +56,9 @@ def create_upload_intent(
     if not settings.document_bucket or not settings.document_kms_key_arn:
         raise HTTPException(status_code=503, detail="AWS upload storage is not configured")
 
-    import boto3
-
     document_id = uuid4()
     storage = AwsS3ObjectStorage(
-        boto3.client("s3", region_name=settings.aws_region),
+        _create_s3_client(),
         bucket=settings.document_bucket,
         kms_key_arn=settings.document_kms_key_arn,
     )
