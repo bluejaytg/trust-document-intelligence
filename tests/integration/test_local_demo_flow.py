@@ -136,6 +136,7 @@ def test_local_pdf_to_review_to_export_flow() -> None:
     csv_rows = list(csv.reader(StringIO(csv_response.content.decode("utf-8-sig"))))
     headers = csv_rows[0]
     row = dict(zip(headers, csv_rows[1], strict=True))
+    assert row["Invoice Number"] == "INV-DEMO-001"
     assert row["Property"] == "Demo Harbor Apartments"
     assert row["Invoice Amount"] == "425.5"
     assert row["Review Required"] == "False"
@@ -147,9 +148,18 @@ def test_local_pdf_to_review_to_export_flow() -> None:
     assert xlsx_response.status_code == 200
     workbook = load_workbook(BytesIO(xlsx_response.content), read_only=True)
     sheet = workbook["Document Intelligence"]
-    assert sheet.cell(row=2, column=3).value == "Demo Harbor Apartments"
-    assert sheet.cell(row=2, column=10).value == 425.5
-    assert sheet.cell(row=2, column=13).value is False
+    xlsx_headers = [
+        sheet.cell(row=1, column=column).value
+        for column in range(1, sheet.max_column + 1)
+    ]
+    xlsx_row = {
+        header: sheet.cell(row=2, column=column).value
+        for column, header in enumerate(xlsx_headers, start=1)
+    }
+    assert xlsx_row["Invoice Number"] == "INV-DEMO-001"
+    assert xlsx_row["Property"] == "Demo Harbor Apartments"
+    assert xlsx_row["Invoice Amount"] == 425.5
+    assert xlsx_row["Review Required"] is False
 
     audit_response = client.get(f"/v1/batches/{batch_id}/audit", headers=HEADERS)
     assert audit_response.status_code == 200
