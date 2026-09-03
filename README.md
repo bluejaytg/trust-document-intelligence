@@ -1,4 +1,4 @@
-# T.R.U.S.T. Document Intelligence
+# T.R.U.S.T. Document IntelligencE
 
 Privacy-aware document intelligence for property operations.
 
