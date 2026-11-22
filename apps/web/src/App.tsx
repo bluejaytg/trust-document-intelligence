@@ -5,6 +5,7 @@ import { DashboardPage } from '@/pages/DashboardPage';
 import { NewBatchPage } from '@/pages/NewBatchPage';
 import { BatchPage } from '@/pages/BatchPage';
 import { ReviewPage } from '@/pages/ReviewPage';
+import { OperationsDemoPage } from '@/pages/OperationsDemoPage';
 import { AuditPage } from '@/pages/AuditPage';
 import { getLastBatchId } from '@/lib/storage';
 
@@ -40,6 +41,7 @@ export default function App() {
             <Route path="/batch" element={<CurrentBatchRedirect />} />
             <Route path="/review" element={<ReviewPage />} />
             <Route path="/audit" element={<AuditPage />} />
+            <Route path="/operations/*" element={<OperationsDemoPage />} />
           </Route>
         </Routes>
       </BrowserRouter>
