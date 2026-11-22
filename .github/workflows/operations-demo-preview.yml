@@ -27,7 +27,7 @@ jobs:
       - name: Install existing frontend
         run: npm ci
       - name: Install isolated browser test runner (no dependency or lockfile changes)
-        run: npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.56.1
+        run: npm install --no-save --no-audit --no-fund @playwright/test@1.56.1
       - name: Install browser
         run: npx playwright install --with-deps chromium
       - name: Start Vite test preview
