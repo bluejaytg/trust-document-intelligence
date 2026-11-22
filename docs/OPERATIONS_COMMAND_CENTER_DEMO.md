@@ -57,6 +57,8 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
+# Existing frontend bootstrap requires a URL, even for the offline demo.
+export VITE_API_BASE_URL=http://127.0.0.1:8000
 npm run dev
 ```
 
@@ -76,3 +78,10 @@ Preview from the feature branch or a separate isolated Bolt preview.
 
 Existing Document Intelligence React routes, FastAPI processing, AWS
 extraction and reconciliation remain unchanged.
+
+
+For screenshots and recording without merging, open the latest
+**Operations demo browser preview** GitHub Actions run on this feature branch
+and download the `trust-operations-demo-browser-preview` artifact.
+It contains the Owner view, urgent event, post-event Owner view,
+and Playwright browser walkthrough videos. No real property data is used.
