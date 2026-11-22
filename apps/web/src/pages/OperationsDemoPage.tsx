@@ -1,4 +1,4 @@
-import { useLocation, Link } from 'react-router-dom';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Activity, AlertTriangle, ArrowRight, CalendarClock, ClipboardList,
@@ -13,6 +13,7 @@ import {
 } from '@/lib/operationsDemo';
 
 type View = 'overview' | 'dispatch' | 'maintenance' | 'workers' | 'move-ins';
+type DemoRole = 'owner' | 'dispatcher';
 type Intake = { property: string; resident: string; phone: string; issue: string; category: WorkCategory; priority: Priority; windows: string };
 const emptyIntake: Intake = {
   property: 'O2 House', resident: '', phone: '', issue: '', category: 'hvac',
@@ -59,6 +60,8 @@ function Metric({ label, value, accent }: { label: string; value: string | numbe
 
 export function OperationsDemoPage() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const [role, setRole] = useState<DemoRole | null>(null);
   const view: View = nav.find(item => item.path === pathname)?.view || 'overview';
   const [orders, setOrders] = useState<WorkOrder[]>(initialOrders);
   const [workers, setWorkers] = useState<Worker[]>(initialWorkers);
@@ -85,7 +88,7 @@ export function OperationsDemoPage() {
   const addOrder = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!intake.issue.trim() || !intake.windows.trim() || !intake.resident.trim()) return;
-    const id = 'MO-' + String(105 + orders.length);
+    const id = 'MO-' + String(Math.max(104, ...orders.map(item => Number(item.id.slice(3)) || 0)) + 1);
     const hold = knownSafetyHold(intake.category, intake.issue);
     const newOrder: WorkOrder = {
       id, property: intake.property, resident: intake.resident, phone: intake.phone || 'On file',
@@ -105,12 +108,61 @@ export function OperationsDemoPage() {
     changeOrder(order.id, { assignedWorkerId: workerId, workerContacted: false, state: 'assigned' },
       order.id + ': assignment recorded for ' + (worker?.name || 'worker') + ' (phone confirmation required)');
   };
+  const chooseRole = (next: DemoRole) => {
+    setRole(next);
+    navigate(next === 'owner' ? '/operations' : '/operations/dispatch');
+  };
+  const simulateUrgentLeak = () => {
+    if (role !== 'dispatcher' || orders.some(item => item.id === 'MO-EMERGENCY')) return;
+    const emergency: WorkOrder = {
+      id: 'MO-EMERGENCY', property: 'O2 House', resident: 'Resident C',
+      phone: 'Office call', issue: 'Active water leak under kitchen sink',
+      category: 'plumbing', priority: 'urgent',
+      windows: 'Immediate callback needed', access: 'pending',
+      workerContacted: false, state: 'unassigned', safetyHold: true,
+      materials: 'Qualified human assessment required', source: 'Office call',
+    };
+    setOrders(current => [emergency, ...current]);
+    setActivity(current => [
+      'URGENT: Office received active water leak at O2 House — human escalation required',
+      ...current,
+    ].slice(0, 9));
+    setPhase('midday');
+    navigate('/operations/dispatch');
+  };
   const reset = () => {
     setOrders(initialOrders); setWorkers(initialWorkers); setMoveIns(initialMoveIns);
     setPhase('monday'); setSelected({}); setIntake(emptyIntake);
     setActivity(['Demo reset — fictional maintenance and worker records restored']);
   };
   const recommendationCount = useMemo(() => active.filter(order => candidateWorkers(order, workers, orders).length > 0).length, [active, workers, orders]);
+
+  if (!role) {
+    return <section className="mx-auto flex min-h-[70vh] max-w-4xl items-center justify-center px-4">
+      <div className="w-full rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-10">
+        <p className="text-xs font-bold uppercase tracking-widest text-sky-800">Bluejay · T.R.U.S.T.</p>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950">Who's running the day?</h1>
+        <p className="mt-2 text-sm text-slate-500">Pick a demo view. No account or password required.</p>
+        <div className="mt-7 grid gap-4 md:grid-cols-2">
+          <button type="button" onClick={() => chooseRole('owner')}
+            className="group rounded-2xl border border-slate-200 p-6 text-left transition hover:border-sky-600 hover:bg-sky-50 focus:outline-none focus:ring-2 focus:ring-sky-600">
+            <House className="h-8 w-8 text-sky-800" />
+            <h2 className="mt-4 text-xl font-bold text-slate-900">Owner</h2>
+            <p className="mt-1 text-sm text-slate-600">See open jobs, delays and move-ins without chasing calls.</p>
+            <span className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-sky-800">Enter as Owner <ArrowRight className="h-4 w-4" /></span>
+          </button>
+          <button type="button" onClick={() => chooseRole('dispatcher')}
+            className="group rounded-2xl border border-slate-200 p-6 text-left transition hover:border-sky-600 hover:bg-sky-50 focus:outline-none focus:ring-2 focus:ring-sky-600">
+            <Truck className="h-8 w-8 text-sky-800" />
+            <h2 className="mt-4 text-xl font-bold text-slate-900">Dispatcher</h2>
+            <p className="mt-1 text-sm text-slate-600">Assign the crew, confirm access and handle urgent calls.</p>
+            <span className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-sky-800">Enter as Dispatcher <ArrowRight className="h-4 w-4" /></span>
+          </button>
+        </div>
+        <p className="mt-6 text-xs text-slate-500">Fictional data · Simulated roles only · No live dispatch or authentication</p>
+      </div>
+    </section>;
+  }
 
   return <div className={presentation ? 'fixed inset-0 z-50 overflow-y-auto bg-slate-50 p-5 lg:p-8' : 'mx-auto max-w-[1600px] space-y-5'}>
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -119,10 +171,11 @@ export function OperationsDemoPage() {
           <p className="text-xs font-bold uppercase tracking-widest text-sky-700">Bluejay · T.R.U.S.T. Operations</p>
           <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800">FICTIONAL DEMO — NO LIVE DISPATCH</span>
         </div>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950 lg:text-3xl">Operations Command Center</h1>
-        <p className="mt-1 text-sm text-slate-600">Phone-first maintenance coordination · Staff-operated · Owner-supervised</p>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950 lg:text-3xl">{role === 'owner' ? 'Owner Command Center' : 'Daily Dispatch Board'}</h1>
+        <p className="mt-1 text-sm text-slate-600">{role === 'owner' ? 'Know what needs attention. Skip the extra calls.' : 'Your crew, your jobs, your next move.'}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        <SmallButton onClick={() => { setPresentation(false); setRole(null); navigate('/operations'); }}>Switch role</SmallButton>
         <SmallButton onClick={reset}><span className="inline-flex items-center gap-1"><RefreshCw className="h-4 w-4" />Reset scenario</span></SmallButton>
         <SmallButton primary onClick={() => setPresentation(!presentation)}>
           <span className="inline-flex items-center gap-1">{presentation ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}{presentation ? 'Exit big screen' : 'Big-screen mode'}</span>
@@ -139,8 +192,8 @@ export function OperationsDemoPage() {
     <div className="rounded-xl border border-sky-100 bg-sky-50 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <CalendarClock className="h-4 w-4 text-sky-800" />
-        <strong className="text-sm text-sky-900">Walk through your uncle's weekly rhythm</strong>
-        <span className="text-xs text-sky-700">Select a checkpoint; all operational entries remain simulated.</span>
+        <strong className="text-sm text-sky-900">Monday in motion</strong>
+        <span className="text-xs text-sky-700">Choose a checkpoint.</span>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {(Object.keys(phaseLabels) as Phase[]).map(key => <button key={key} onClick={() => setPhase(key)}
@@ -150,18 +203,18 @@ export function OperationsDemoPage() {
         </button>)}
       </div>
       <p className="mt-2 text-sm text-sky-900">{{
-        friday: 'Office collects calls, issue categories, resident access windows and unresolved jobs.',
-        sunday: 'Dispatcher reviews workers, skills, materials and Monday assignment suggestions.',
-        monday: '7 AM calls are made by phone; office sees assignments and confirms resident access.',
-        midday: '11 AM–noon review: new requests, delayed jobs, supply runs and follow-up calls.',
+        friday: 'Office calls become visible work orders.',
+        sunday: 'Match each job with the right trade.',
+        monday: 'Call the crew. Confirm resident access.',
+        midday: 'Handle surprise calls and finish the day’s work.',
       }[phase]}</p>
     </div>
 
     {view === 'overview' && <>
       <section className="rounded-2xl bg-slate-950 p-5 text-white shadow-lg lg:p-7">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div><p className="text-xs uppercase tracking-widest text-sky-300">Owner visibility · Demo</p>
-            <h2 className="mt-1 text-xl font-bold lg:text-2xl">Maintenance at a glance</h2></div>
+          <div><p className="text-xs uppercase tracking-widest text-sky-300">Owner view</p>
+            <h2 className="mt-1 text-xl font-bold lg:text-2xl">What's happening right now?</h2></div>
           <span className="inline-flex items-center gap-2 rounded-full border border-white/20 px-3 py-1 text-xs text-slate-200">
             <span className="h-2 w-2 rounded-full bg-amber-400" />Simulated records</span>
         </div>
@@ -179,7 +232,7 @@ export function OperationsDemoPage() {
         </div>
       </section>
       <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
-        <Panel title="Field assignments" subtitle="Shared view for the remote owner and leasing office">
+        <Panel title="Today's jobs" subtitle="One board. No notebook handoff.">
           <div className="space-y-3">
             {active.map(order => <div key={order.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 p-3">
               <div className="min-w-0"><p className="text-sm font-semibold text-slate-900">{order.property} · {categoryLabels[order.category]}</p>
@@ -190,7 +243,7 @@ export function OperationsDemoPage() {
           <Link className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-sky-800" to="/operations/dispatch">Open dispatch board <ArrowRight className="h-4 w-4" /></Link>
         </Panel>
         <div className="space-y-4">
-          <Panel title="Owner's attention" subtitle="Exceptions, not every routine phone call">
+          <Panel title="Needs attention" subtitle="See exceptions first">
             {safety.length === 0 && needsAssignment.length === 0 && awaitingAccess.length === 0
               ? <p className="text-sm text-emerald-700">No pending operational exceptions in this demo.</p>
               : <div className="space-y-3">
@@ -199,7 +252,7 @@ export function OperationsDemoPage() {
                 <p className="text-sm text-slate-600">{awaitingAccess.length} request(s) need resident-access confirmation.</p>
               </div>}
           </Panel>
-          <Panel title="Activity feed" subtitle="Actions within this browser demo">
+          <Panel title="Latest updates" subtitle="Demo activity">
             <ul className="space-y-3">{activity.slice(0, 5).map((entry, index) =>
               <li key={index} className="flex gap-2 text-sm text-slate-700"><Activity className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />{entry}</li>)}</ul>
           </Panel>
@@ -221,7 +274,7 @@ export function OperationsDemoPage() {
     </>}
 
     {view === 'maintenance' && <div className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
-      <Panel title="Leasing agent · Phone intake" subtitle="Capture a resident's request without waiting for the owner's callback">
+      {role === 'dispatcher' && <Panel title="New phone request" subtitle="Capture it now. Dispatch can act without a callback.">
         <form onSubmit={addOrder} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm font-medium text-slate-700">Property
@@ -245,11 +298,11 @@ export function OperationsDemoPage() {
           </div>
           <label className="block text-sm font-medium text-slate-700">What did the resident report?
             <textarea required value={intake.issue} onChange={e => setIntake({ ...intake, issue: e.target.value })} rows={3} placeholder="Describe the problem as reported by phone" className="mt-1 w-full rounded-lg border border-slate-300 p-2" /></label>
-          <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Known electrical and other safety-critical indicators are flagged for human triage. This simulation is not an emergency service or a substitute for immediate safety escalation.</p>
-          <button type="submit" className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-sky-900 px-4 py-3 font-semibold text-white hover:bg-sky-800"><Plus className="h-4 w-4" />Add simulated maintenance ticket</button>
+          <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Urgent hazards are flagged for human review. No live emergency dispatch.</p>
+          <button type="submit" className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-sky-900 px-4 py-3 font-semibold text-white hover:bg-sky-800"><Plus className="h-4 w-4" />Add to queue</button>
         </form>
-      </Panel>
-      <Panel title="Requests visible to dispatch" subtitle="The owner can review remotely; no paperwork handoff required">
+      </Panel>}
+      <Panel title="Requests in queue" subtitle="Shared with the owner and dispatch">
         <div className="space-y-3">
           {orders.map(order => <div key={order.id} className="rounded-lg border border-slate-200 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -265,16 +318,28 @@ export function OperationsDemoPage() {
     </div>}
 
     {view === 'dispatch' && <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <div>
+          <p className="text-sm font-bold text-amber-950">What if an urgent call comes in?</p>
+          <p className="text-xs text-amber-800">Show how the system catches it immediately.</p>
+        </div>
+        {role === 'dispatcher'
+          ? <SmallButton primary onClick={simulateUrgentLeak}
+              disabled={orders.some(item => item.id === 'MO-EMERGENCY')}>
+              {orders.some(item => item.id === 'MO-EMERGENCY') ? 'Urgent event loaded' : 'Simulate urgent leak'}
+            </SmallButton>
+          : <span className="text-xs text-amber-900">Switch to Dispatcher to run the event.</span>}
+      </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-4"><Users className="h-5 w-5 text-sky-700" /><p className="mt-2 text-2xl font-bold">{workers.filter(w => w.available).length}</p><p className="text-sm text-slate-500">Workers marked available</p></div>
         <div className="rounded-xl border border-slate-200 bg-white p-4"><Wrench className="h-5 w-5 text-sky-700" /><p className="mt-2 text-2xl font-bold">{recommendationCount}</p><p className="text-sm text-slate-500">Jobs with qualified candidate(s)</p></div>
         <div className="rounded-xl border border-slate-200 bg-white p-4"><Truck className="h-5 w-5 text-sky-700" /><p className="mt-2 text-2xl font-bold">Phone-first</p><p className="text-sm text-slate-500">No worker app or GPS required</p></div>
       </div>
-      <Panel title="Daily assignment board" subtitle="Recommendations are explainable; the authorized dispatcher records the final assignment">
+      <Panel title="Jobs to coordinate" subtitle="Pick a qualified worker, then confirm access and phone contact">
         <div className="space-y-4">
           {orders.filter(o => o.state !== 'closed').map(order => {
             const eligible = candidateWorkers(order, workers, orders);
-            return <div key={order.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            return <div key={order.id} data-testid={'job-' + order.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div><p className="font-bold text-slate-900">{order.property} · {categoryLabels[order.category]}</p>
                   <p className="text-sm text-slate-700">{order.issue}</p>
@@ -287,8 +352,8 @@ export function OperationsDemoPage() {
                 <span><strong>Phone contact:</strong> {order.workerContacted ? 'Confirmed by staff' : 'Not confirmed'}</span>
               </div>
               <p className="mt-2 text-xs text-slate-600"><strong>Materials / store run:</strong> {order.materials}</p>
-              {order.safetyHold ? <p className="mt-3 flex gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-800"><AlertTriangle className="h-4 w-4 shrink-0" />Potential safety hazard. No demo dispatch permitted. Escalate to a qualified human; use appropriate emergency response procedures.</p> :
-                <div className="mt-3 flex flex-wrap items-center gap-2">
+              {order.safetyHold ? <p className="mt-3 flex gap-2 rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-800"><AlertTriangle className="h-4 w-4 shrink-0" />STOP — Urgent human review. No automatic assignment.</p> :
+                role === 'dispatcher' ? <div className="mt-3 flex flex-wrap items-center gap-2">
                   {order.state === 'unassigned' && <>
                     <select aria-label={'Recommended worker for ' + order.id} value={selected[order.id] || eligible[0]?.id || ''} onChange={e => setSelected({ ...selected, [order.id]: e.target.value })} className="rounded-lg border border-slate-300 bg-white p-2 text-sm" disabled={!eligible.length}>
                       {eligible.length ? eligible.map(worker => <option key={worker.id} value={worker.id}>{worker.name} · {worker.skills.map(s => categoryLabels[s]).join(', ')}</option>) : <option value="">No available qualified worker</option>}
@@ -302,14 +367,14 @@ export function OperationsDemoPage() {
                   {order.state === 'in_progress' && <SmallButton onClick={() => changeOrder(order.id, { state: 'awaiting_verification' }, order.id + ': worker reported work complete; office verification pending')}>Worker reported completion</SmallButton>}
                   {order.state === 'awaiting_verification' && <SmallButton primary onClick={() => changeOrder(order.id, { state: 'closed' }, order.id + ': office verified job closure')}>Office verifies closeout</SmallButton>}
                 </div>}
-              <p className="mt-2 text-xs text-slate-500">Dispatch readiness requires a qualified assignment, confirmed worker phone contact, and verified resident access. Safety holds are never bypassed.</p>
+              {role === 'owner' && <p className="mt-2 text-xs text-slate-500">Owner view · Switch to Dispatcher to update jobs.</p>}
             </div>;
           })}
         </div>
       </Panel>
     </div>}
 
-    {view === 'workers' && <Panel title="Worker directory & deterministic matching" subtitle="Capture your uncle's knowledge: which worker handles which jobs. Availability is explicitly confirmed by staff.">
+    {view === 'workers' && <Panel title="Your crew" subtitle="Match people to the jobs they know.">
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {workers.map(worker => <div key={worker.id} className="rounded-xl border border-slate-200 p-4">
           <div className="flex items-start justify-between gap-2">
@@ -320,13 +385,13 @@ export function OperationsDemoPage() {
           <p className="mt-1 flex items-center gap-1 text-xs text-slate-500"><PhoneCall className="h-3 w-3" />Phone contact</p>
           <div className="mt-3 flex flex-wrap gap-2">{worker.skills.map(skill => <Tag key={skill}>{categoryLabels[skill]}</Tag>)}</div>
           <p className="mt-3 text-sm text-slate-700">Assigned open jobs: {active.filter(o => o.assignedWorkerId === worker.id).length}</p>
-          <div className="mt-3"><SmallButton onClick={() => {
+          {role === 'dispatcher' && <div className="mt-3"><SmallButton onClick={() => {
             setWorkers(current => current.map(item => item.id === worker.id ? { ...item, available: !item.available } : item));
             setActivity(current => [worker.name + ': demo availability toggled by office', ...current].slice(0, 9));
-          }}>{worker.available ? 'Mark unavailable' : 'Confirm available'}</SmallButton></div>
+          }}>{worker.available ? 'Mark unavailable' : 'Confirm available'}</SmallButton></div>}
         </div>)}
       </div>
-      <p className="mt-4 rounded-lg bg-sky-50 p-3 text-sm text-sky-900">Matching rule: the worker must have the job skill and be marked available; candidates are ordered by current open workload and then name. Safety holds return no candidates. These are demo-only suggestions, not autonomous dispatch decisions.</p>
+      <p className="mt-4 rounded-lg bg-sky-50 p-3 text-sm text-sky-900">Right skill + available worker = suggested match. You make the call.</p>
     </Panel>}
 
     {view === 'move-ins' && <div className="grid gap-4 lg:grid-cols-2">
@@ -336,10 +401,10 @@ export function OperationsDemoPage() {
             <span className="text-sm font-semibold capitalize text-slate-800">{field}</span>
             <div className="flex items-center gap-2">
               <Tag tone={item[field]}>{item[field]}</Tag>
-              <SmallButton disabled={item[field] === 'ready'} onClick={() => {
+              {role === 'dispatcher' && <SmallButton disabled={item[field] === 'ready'} onClick={() => {
                 setMoveIns(current => current.map(m => m.property === item.property ? { ...m, [field]: 'ready' } : m));
                 setActivity(current => [item.property + ': ' + field + ' marked ready in demo', ...current].slice(0, 9));
-              }}>Mark ready</SmallButton>
+              }}>Mark ready</SmallButton>}
             </div>
           </div>)}
           <p className="text-sm text-slate-600">{item.repairs === 'ready' && item.paperwork === 'ready' && item.inspection === 'ready' ?
@@ -356,7 +421,7 @@ export function OperationsDemoPage() {
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
       <p className="flex max-w-3xl items-start gap-2 text-xs text-slate-600">
         <ClipboardList className="h-4 w-4 shrink-0 text-slate-500" />
-        Demo-only, browser-memory state: no live AppFolio, worker tracking, calls, notifications, backend dispatch, or approvals. Reloading may reset the scenario. Existing Document Intelligence remains separate.
+        Fictional demo · No real calls, dispatch, payments, or AppFolio changes. Refresh resets this scenario.
       </p>
       <Link to="/batches/new" className="inline-flex items-center gap-2 text-sm font-semibold text-sky-800"><FileText className="h-4 w-4" />Go to document processing <ArrowRight className="h-4 w-4" /></Link>
     </div>
