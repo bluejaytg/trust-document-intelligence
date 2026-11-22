@@ -96,3 +96,34 @@ Do not connect the hosted frontend until T.R.U.S.T. Engine has an
 authenticated server-side gateway that derives tenant/actor identity,
 enforces roles, and exposes a supported /v1/dispatch contract.
 Keep demo and connected modes visibly distinct.
+
+
+## Phase 3: Authenticated operations gateway contract (awaiting identity provider)
+
+The companion Engine draft PR introduces a **role-scoped OIDC gateway**:
+`/v1/operations`. The React side now has
+`apps/web/src/api/operationsGateway.ts`, a typed HTTPS client that obtains
+a short-lived Bearer access token **at request time** via an injected
+`getAccessToken` function.
+
+This client deliberately does **not** store access tokens, create JWTs,
+hardcode client secrets, or trust caller-provided tenant headers. It handles
+401, 403 and 503 as failures, not as permission to silently fall back to
+fictional results. Security and data separation tests are in
+`apps/web/src/test/operations-gateway.test.ts`.
+
+**Not yet operational:** No identity provider, OAuth client registration,
+login interface, API domain or deployed tenant gateway is configured. The
+existing Bolt app still runs only the synthetic Operations demo, and the
+Document Intelligence AWS functionality is unchanged. Do not describe
+the frontend as currently connected to live persistent operations records.
+
+To enable connected operations later, choose the identity provider
+(Microsoft Entra ID or AWS Cognito, for example), register an API audience
+and role claims, restrict allowed origins, implement the chosen provider's
+authorization-code/PKCE login, and inject a memory-held access-token provider.
+Then integrate the gateway client into the operations screens behind
+an explicit authenticated/fictional environment switch.
+
+The owner should first preview the current synthetic dashboard in Bolt
+before the first merge or any real-property data is considered.
