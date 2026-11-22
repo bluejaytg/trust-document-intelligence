@@ -89,7 +89,7 @@ export function OperationsDemoPage() {
     event.preventDefault();
     if (!intake.issue.trim() || !intake.windows.trim() || !intake.resident.trim()) return;
     const id = 'MO-' + String(Math.max(104, ...orders.map(item => Number(item.id.slice(3)) || 0)) + 1);
-    const hold = knownSafetyHold(intake.category, intake.issue);
+    const hold = intake.priority === 'urgent' || knownSafetyHold(intake.category, intake.issue);
     const newOrder: WorkOrder = {
       id, property: intake.property, resident: intake.resident, phone: intake.phone || 'On file',
       issue: intake.issue, category: intake.category, priority: intake.priority,
@@ -366,7 +366,7 @@ export function OperationsDemoPage() {
                   {canStart(order) && <SmallButton primary onClick={() => changeOrder(order.id, { state: 'in_progress' }, order.id + ': job in progress per phone update')}>Mark in progress</SmallButton>}
                   {order.state === 'in_progress' && <SmallButton onClick={() => changeOrder(order.id, { state: 'awaiting_verification' }, order.id + ': worker reported work complete; office verification pending')}>Worker reported completion</SmallButton>}
                   {order.state === 'awaiting_verification' && <SmallButton primary onClick={() => changeOrder(order.id, { state: 'closed' }, order.id + ': office verified job closure')}>Office verifies closeout</SmallButton>}
-                </div>}
+                </div> : null}
               {role === 'owner' && <p className="mt-2 text-xs text-slate-500">Owner view · Switch to Dispatcher to update jobs.</p>}
             </div>;
           })}
