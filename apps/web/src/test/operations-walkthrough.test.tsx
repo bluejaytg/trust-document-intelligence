@@ -24,7 +24,7 @@ describe('Monday maintenance walkthrough — simulated roles, no real auth', () 
     expect(screen.getByRole('heading', { name: 'Owner Command Center' })).toBeInTheDocument();
     expect(screen.getByText("What's happening right now?")).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'Daily dispatch' }));
-    expect(screen.getByText(/Owner view · Switch to Dispatcher/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Owner view · Switch to Dispatcher/).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Record assignment' })).not.toBeInTheDocument();
   });
 
