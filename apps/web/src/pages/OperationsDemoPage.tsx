@@ -1,14 +1,14 @@
 import { useLocation, Link } from 'react-router-dom';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  Activity, AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, ClipboardList,
+  Activity, AlertTriangle, ArrowRight, CalendarClock, ClipboardList,
   Clock3, FileText, HardHat, House, Maximize2, Minimize2, PhoneCall,
   Plus, RefreshCw, ShieldAlert, Truck, Users, Wrench,
 } from 'lucide-react';
 import {
   candidateWorkers, canStart, categoryLabels, countOutstanding, initialMoveIns,
   initialOrders, initialWorkers, knownSafetyHold, phaseLabels, stateLabels,
-  type AccessState, type JobState, type MoveIn, type Phase, type Priority,
+  type MoveIn, type Phase, type Priority,
   type WorkCategory, type WorkOrder, type Worker,
 } from '@/lib/operationsDemo';
 
