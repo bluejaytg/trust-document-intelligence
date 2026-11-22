@@ -71,3 +71,28 @@ confirmation of Bolt's actual linked branch.
 Live AppFolio writes, automatic worker dispatch, GPS tracking, telephone automation,
 Section 8 eligibility decisions, financial approvals, Quicken synchronization and
 payment execution. Each requires separate requirements, authentication and testing.
+
+
+## Phase 2: Engine API adapter is staged, not enabled in Bolt
+
+A companion draft PR in `bluejaytg/trust-engine-monorepo` defines the
+persistent **development-only** phone-first dispatch API. The frontend now
+includes `apps/web/src/api/operations.ts`, with typed methods matching
+that API for reading the board, creating a request, confirming access,
+confirming worker availability, suggesting workers, recording an assignment,
+and recording worker phone confirmation.
+
+**The hosted Bolt UI still uses synthetic, browser-only operations data.**
+The adapter is not invoked by the current demonstration screens; no
+tenant records, API keys or maintenance data are synchronized to Bolt.
+
+For local isolated developer testing, use a local Vite frontend and local
+FastAPI instance, with `VITE_OPERATIONS_API_BASE_URL=http://localhost:8000`.
+The adapter refuses non-local browser origins and is not a production
+gateway. The backend rejects dispatch calls unless explicitly enabled
+outside production.
+
+Do not connect the hosted frontend until T.R.U.S.T. Engine has an
+authenticated server-side gateway that derives tenant/actor identity,
+enforces roles, and exposes a supported /v1/dispatch contract.
+Keep demo and connected modes visibly distinct.
