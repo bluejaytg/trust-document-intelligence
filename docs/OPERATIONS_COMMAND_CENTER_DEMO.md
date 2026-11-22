@@ -1,0 +1,73 @@
+# T.R.U.S.T. Operations Command Center — Fictional Interactive Demo
+
+## Purpose
+Demonstrate how a phone-first property-management office can record resident maintenance
+calls, plan worker assignments, verify resident access, track job progress and view
+move-in readiness while the owner steps back from routine dispatch.
+
+This is a **frontend-only scenario**, not a live maintenance system. The demonstration
+does not call an operational dispatch backend, AppFolio, GPS, telephony or a payment API.
+Do not enter real resident, worker or company data into the simulated operations forms.
+
+## What has been added
+- `/operations` — owner command center with large-screen mode, exception indicators,
+  work orders, move-ins and a link back to the existing document processing flow
+- `/operations/dispatch` — skill-filtered worker suggestions, manual assignment,
+  worker phone confirmation, resident access, job progress and office closeout
+- `/operations/maintenance` — leasing-agent phone intake and structured availability
+- `/operations/workers` — worker skills, availability and contact preference
+- `/operations/move-ins` — repairs, paperwork and inspection readiness checks
+
+All records are synthetic and stored in browser memory, not DynamoDB. Resetting the
+demo or reloading the page resets the operational state. Existing document-processing
+pages, AWS pipeline, exports and FastAPI routes are deliberately unchanged.
+
+## Suggested 12-minute walkthrough
+1. Open `/operations` and use big-screen mode for the owner's view.
+2. Select Friday backlog: explain how phone calls are captured and outstanding work is visible.
+3. Select Sunday planning: review available HVAC, painting and plumbing workers.
+4. Select Monday 7 AM: open Dispatch, confirm O2 House resident access and mark the
+   HVAC worker contacted by phone. Start the job, based on human confirmation.
+5. Open Maintenance Intake and add a new fictional plumbing request. Return to
+   Dispatch, select a qualified worker and record the assignment.
+6. Add an electrical hazard: show that the simulated rules block dispatch and require
+   human safety triage; the demo must not imply an actual emergency-response service.
+7. Select 11 AM–noon: show new jobs, open follow-ups and the phone-first update process.
+8. Mark a worker's job reported complete, then separately verify it from the office.
+9. Review move-in readiness and remaining checks.
+10. Select "Go to document processing" and use pre-approved **synthetic** PDF fixtures
+    to demonstrate the existing AWS invoice extraction/reconciliation flow.
+
+## Rule boundary
+`apps/web/src/lib/operationsDemo.ts` contains **illustrative deterministic rules**
+only. It filters worker candidates by trade skill and stated availability, sorts by
+open workload and blocks selected safety indicators. It does not assign workers
+automatically, send notifications, authorize expenditures or execute external writes.
+
+For a pilot, all authoritative safety, skills, availability, approval and dispatch
+rules must be implemented and tested **server-side** behind authenticated FastAPI
+operations APIs. Do not reuse client-side demo logic as production authorization.
+
+## Run locally
+```bash
+cd apps/web
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run dev
+```
+
+## GitHub and Bolt integration
+`main` is the engineering source of truth. The existing
+`.github/workflows/sync-bolt-ui-mirror.yml` rebuilds the frontend-only
+`bolt-ui-mirror` on pushes to `main` affecting `apps/web/**`.
+The mirror is force-updated and **must not contain independent source changes**.
+Review this feature branch via a pull request, then merge only after checks and
+confirmation of Bolt's actual linked branch.
+
+## Out of scope
+Live AppFolio writes, automatic worker dispatch, GPS tracking, telephone automation,
+Section 8 eligibility decisions, financial approvals, Quicken synchronization and
+payment execution. Each requires separate requirements, authentication and testing.
