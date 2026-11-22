@@ -1,0 +1,52 @@
+name: Operations demo browser preview
+
+on:
+  push:
+    branches: [feature/operations-command-center]
+    paths:
+      - 'apps/web/e2e/**'
+      - '.github/workflows/operations-demo-preview.yml'
+      - 'apps/web/src/pages/OperationsDemoPage.tsx'
+      - 'apps/web/src/lib/operationsDemo.ts'
+
+permissions:
+  contents: read
+
+jobs:
+  simulated-monday:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install existing frontend
+        run: npm ci
+      - name: Install isolated browser test runner (no dependency or lockfile changes)
+        run: npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.56.1
+      - name: Install browser
+        run: npx playwright install --with-deps chromium
+      - name: Start Vite test preview
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/trust-operations-vite.log 2>&1 &
+          for i in $(seq 1 50); do
+            if curl -fsS http://127.0.0.1:4173/operations > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/trust-operations-vite.log
+          exit 1
+      - name: Complete real-browser role and event walkthroughs
+        run: npx playwright test e2e/operations-demo.spec.ts --browser chromium --reporter list
+      - name: Upload screenshots and browser test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trust-operations-demo-browser-preview
+          path: |
+            apps/web/test-results/
+          if-no-files-found: warn
+          retention-days: 14
