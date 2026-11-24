@@ -2,7 +2,7 @@ export type WorkCategory = 'hvac' | 'painting' | 'plumbing' | 'general' | 'elect
 export type Priority = 'routine' | 'high' | 'urgent';
 export type AccessState = 'pending' | 'confirmed' | 'unavailable';
 export type JobState = 'unassigned' | 'assigned' | 'in_progress' | 'awaiting_verification' | 'closed';
-export type Phase = 'friday' | 'sunday' | 'monday' | 'midday';
+export type Phase = 'planning' | 'calls' | 'afternoon';
 
 export interface Worker {
   id: string;
@@ -45,6 +45,11 @@ export const initialWorkers: Worker[] = [
   { id: 'w-2', name: 'Marcus', skills: ['painting', 'general'], available: true, contact: 'Phone', note: 'Painting and turn preparation' },
   { id: 'w-3', name: 'DeShawn', skills: ['plumbing', 'general'], available: true, contact: 'Phone', note: 'Plumbing and general repairs' },
   { id: 'w-4', name: 'Troy', skills: ['general', 'painting'], available: false, contact: 'Phone', note: 'Availability requires confirmation' },
+  { id: 'w-5', name: 'Calvin', skills: ['painting'], available: true, contact: 'Phone', note: 'Trim and finish painting' },
+  { id: 'w-6', name: 'Raymond', skills: ['plumbing'], available: true, contact: 'Phone', note: 'Bathroom and drain repairs' },
+  { id: 'w-7', name: 'Darnell', skills: ['general'], available: true, contact: 'Phone', note: 'Doors, locks and move-in punch lists' },
+  { id: 'w-8', name: 'Nate', skills: ['hvac'], available: true, contact: 'Phone', note: 'Preventive HVAC maintenance' },
+  { id: 'w-9', name: 'Victor', skills: ['general'], available: true, contact: 'Phone', note: 'Grounds, repairs and supply pickups' },
 ];
 
 export const initialOrders: WorkOrder[] = [
@@ -59,7 +64,7 @@ export const initialMoveIns: MoveIn[] = [
 ];
 
 export const phaseLabels: Record<Phase, string> = {
-  friday: 'Friday backlog', sunday: 'Sunday planning', monday: 'Monday 7 AM', midday: '11 AM–noon',
+  planning: '7–8 AM planning', calls: '8–9:30 AM calls', afternoon: 'After calls',
 };
 
 export const categoryLabels: Record<WorkCategory, string> = {

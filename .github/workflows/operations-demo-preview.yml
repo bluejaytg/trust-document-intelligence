@@ -2,12 +2,14 @@ name: Operations demo browser preview
 
 on:
   push:
-    branches: [feature/operations-command-center]
+    branches: [feature/operations-command-center, feature/nine-worker-morning-briefing]
     paths:
       - 'apps/web/e2e/**'
       - '.github/workflows/operations-demo-preview.yml'
       - 'apps/web/src/pages/OperationsDemoPage.tsx'
       - 'apps/web/src/lib/operationsDemo.ts'
+      - 'apps/web/src/lib/crewBriefingDemo.ts'
+      - 'apps/web/src/components/operations/**'
 
 permissions:
   contents: read
