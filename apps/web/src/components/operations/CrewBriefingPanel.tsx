@@ -25,7 +25,11 @@ export function CrewBriefingPanel({
   );
   const canEdit = role === 'dispatcher';
   const nextPending = (excludeId?: string) => {
-    const next = workers.find(item => item.id !== excludeId && !briefings.find(note => note.workerId === item.id)?.called);
+    const currentIndex = workers.findIndex(item => item.id === activeId);
+    const rotated = [...workers.slice(currentIndex + 1), ...workers.slice(0, currentIndex + 1)];
+    const next = rotated.find(item =>
+      item.id !== excludeId && !briefings.find(note => note.workerId === item.id)?.called
+    );
     if (next) setSelectedId(next.id);
   };
   return <div className="space-y-4">
