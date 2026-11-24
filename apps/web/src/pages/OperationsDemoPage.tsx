@@ -83,7 +83,6 @@ export function OperationsDemoPage() {
   const needsAssignment = active.filter(order => order.state === 'unassigned');
   const safety = active.filter(order => order.safetyHold);
   const awaitingAccess = active.filter(order => order.access !== 'confirmed');
-  const inProgress = active.filter(order => order.state === 'in_progress');
   const closed = orders.filter(order => order.state === 'closed');
   const crew = crewStats(briefings);
   const updateBriefing = (workerId: string, changes: Partial<CrewBriefing>) => {
