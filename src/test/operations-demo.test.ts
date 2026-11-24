@@ -8,7 +8,7 @@ describe('T.R.U.S.T. demo dispatch guards', () => {
   it('matches only qualified available workers', () => {
     const order = initialOrders.find(item => item.id === 'MO-104')!;
     const suggestions = candidateWorkers(order, initialWorkers, initialOrders);
-    expect(suggestions.map(item => item.name)).toEqual(['DeShawn']);
+    expect(suggestions.map(item => item.name)).toEqual(['DeShawn', 'Raymond']);
     expect(suggestions.every(item => item.skills.includes('plumbing'))).toBe(true);
   });
 

@@ -31,6 +31,8 @@ describe('Monday maintenance walkthrough — simulated roles, no real auth', () 
   it('takes the dispatcher from phone access to verified closeout and catches a surprise leak', async () => {
     const user = startWalkthrough();
     await user.click(screen.getByRole('button', { name: /Enter as Dispatcher/i }));
+    expect(screen.getByRole('heading', { name: 'Morning Crew Briefing' })).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Daily dispatch' }));
     expect(screen.getByRole('heading', { name: 'Daily Dispatch Board' })).toBeInTheDocument();
 
     let job = within(screen.getByTestId('job-MO-102'));
