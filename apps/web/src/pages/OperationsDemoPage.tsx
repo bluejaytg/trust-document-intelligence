@@ -1,4 +1,6 @@
 import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { CrewBriefingPanel } from '@/components/operations/CrewBriefingPanel';
+import { crewStats, initialCrewBriefings, type CrewBriefing } from '@/lib/crewBriefingDemo';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Activity, AlertTriangle, ArrowRight, CalendarClock, ClipboardList,
@@ -12,7 +14,7 @@ import {
   type WorkCategory, type WorkOrder, type Worker,
 } from '@/lib/operationsDemo';
 
-type View = 'overview' | 'dispatch' | 'maintenance' | 'workers' | 'move-ins';
+type View = 'overview' | 'briefing' | 'dispatch' | 'maintenance' | 'workers' | 'move-ins';
 type DemoRole = 'owner' | 'dispatcher';
 type Intake = { property: string; resident: string; phone: string; issue: string; category: WorkCategory; priority: Priority; windows: string };
 const emptyIntake: Intake = {
@@ -21,6 +23,7 @@ const emptyIntake: Intake = {
 };
 const nav: { path: string; view: View; label: string }[] = [
   { path: '/operations', view: 'overview', label: 'Owner overview' },
+  { path: '/operations/briefing', view: 'briefing', label: 'Morning crew' },
   { path: '/operations/dispatch', view: 'dispatch', label: 'Daily dispatch' },
   { path: '/operations/maintenance', view: 'maintenance', label: 'Maintenance intake' },
   { path: '/operations/workers', view: 'workers', label: 'Workers & skills' },
@@ -65,8 +68,9 @@ export function OperationsDemoPage() {
   const view: View = nav.find(item => item.path === pathname)?.view || 'overview';
   const [orders, setOrders] = useState<WorkOrder[]>(initialOrders);
   const [workers, setWorkers] = useState<Worker[]>(initialWorkers);
+  const [briefings, setBriefings] = useState<CrewBriefing[]>(initialCrewBriefings);
   const [moveIns, setMoveIns] = useState<MoveIn[]>(initialMoveIns);
-  const [phase, setPhase] = useState<Phase>('monday');
+  const [phase, setPhase] = useState<Phase>('planning');
   const [presentation, setPresentation] = useState(false);
   const [intake, setIntake] = useState<Intake>(emptyIntake);
   const [selected, setSelected] = useState<Record<string, string>>({});
@@ -81,6 +85,17 @@ export function OperationsDemoPage() {
   const awaitingAccess = active.filter(order => order.access !== 'confirmed');
   const inProgress = active.filter(order => order.state === 'in_progress');
   const closed = orders.filter(order => order.state === 'closed');
+  const crew = crewStats(briefings);
+  const updateBriefing = (workerId: string, changes: Partial<CrewBriefing>) => {
+    if (role !== 'dispatcher') return;
+    setBriefings(current => current.map(note => note.workerId === workerId ? { ...note, ...changes, called: false } : note));
+  };
+  const confirmCrewCall = (workerId: string, called: boolean) => {
+    if (role !== 'dispatcher') return;
+    setBriefings(current => current.map(note => note.workerId === workerId ? { ...note, called } : note));
+    const name = workers.find(worker => worker.id === workerId)?.name || 'Crew member';
+    setActivity(current => [name + (called ? ': morning phone check-in recorded' : ': phone check-in reopened'), ...current].slice(0, 9));
+  };
   const changeOrder = (id: string, changes: Partial<WorkOrder>, note: string) => {
     setOrders(current => current.map(order => order.id === id ? { ...order, ...changes } : order));
     setActivity(current => [note, ...current].slice(0, 9));
@@ -110,7 +125,7 @@ export function OperationsDemoPage() {
   };
   const chooseRole = (next: DemoRole) => {
     setRole(next);
-    navigate(next === 'owner' ? '/operations' : '/operations/dispatch');
+    navigate(next === 'owner' ? '/operations' : '/operations/briefing');
   };
   const simulateUrgentLeak = () => {
     if (role !== 'dispatcher' || orders.some(item => item.id === 'MO-EMERGENCY')) return;
@@ -127,12 +142,13 @@ export function OperationsDemoPage() {
       'URGENT: Office received active water leak at O2 House — human escalation required',
       ...current,
     ].slice(0, 9));
-    setPhase('midday');
+    setPhase('afternoon');
     navigate('/operations/dispatch');
   };
   const reset = () => {
     setOrders(initialOrders); setWorkers(initialWorkers); setMoveIns(initialMoveIns);
-    setPhase('monday'); setSelected({}); setIntake(emptyIntake);
+    setBriefings(initialCrewBriefings);
+    setPhase('planning'); setSelected({}); setIntake(emptyIntake);
     setActivity(['Demo reset — fictional maintenance and worker records restored']);
   };
   const recommendationCount = useMemo(() => active.filter(order => candidateWorkers(order, workers, orders).length > 0).length, [active, workers, orders]);
@@ -155,7 +171,7 @@ export function OperationsDemoPage() {
             className="group rounded-2xl border border-slate-200 p-6 text-left transition hover:border-sky-600 hover:bg-sky-50 focus:outline-none focus:ring-2 focus:ring-sky-600">
             <Truck className="h-8 w-8 text-sky-800" />
             <h2 className="mt-4 text-xl font-bold text-slate-900">Dispatcher</h2>
-            <p className="mt-1 text-sm text-slate-600">Assign the crew, confirm access and handle urgent calls.</p>
+            <p className="mt-1 text-sm text-slate-600">Work the nine morning calls, record blockers, and assign repairs.</p>
             <span className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-sky-800">Enter as Dispatcher <ArrowRight className="h-4 w-4" /></span>
           </button>
         </div>
@@ -192,7 +208,7 @@ export function OperationsDemoPage() {
     <div className="rounded-xl border border-sky-100 bg-sky-50 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <CalendarClock className="h-4 w-4 text-sky-800" />
-        <strong className="text-sm text-sky-900">Monday in motion</strong>
+        <strong className="text-sm text-sky-900">His real morning routine</strong>
         <span className="text-xs text-sky-700">Choose a checkpoint.</span>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -203,10 +219,9 @@ export function OperationsDemoPage() {
         </button>)}
       </div>
       <p className="mt-2 text-sm text-sky-900">{{
-        friday: 'Office calls become visible work orders.',
-        sunday: 'Match each job with the right trade.',
-        monday: 'Call the crew. Confirm resident access.',
-        midday: 'Handle surprise calls and finish the day’s work.',
+        planning: '7–8 AM: review carryovers, access and materials for nine workers.',
+        calls: '8–9:30 AM: discuss yesterday, today and blockers by phone.',
+        afternoon: 'After the calls: monitor exceptions, visit jobs as needed.',
       }[phase]}</p>
     </div>
 
@@ -219,17 +234,24 @@ export function OperationsDemoPage() {
             <span className="h-2 w-2 rounded-full bg-amber-400" />Simulated records</span>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <Metric label="Open tickets" value={countOutstanding(orders)} />
-          <Metric label="In progress" value={inProgress.length} />
-          <Metric label="Needs assignment" value={needsAssignment.length} />
+          <Metric label="Crew called" value={crew.called + '/' + crew.total} />
+          <Metric label="Crew blockers" value={crew.blockers} accent />
+          <Metric label="Open repairs" value={countOutstanding(orders)} />
           <Metric label="Access pending" value={awaitingAccess.length} />
           <Metric label="Safety review" value={safety.length} accent />
         </div>
         <div className="mt-4 flex flex-wrap gap-4 text-sm text-slate-300">
-          <span>{workers.filter(worker => worker.available).length} workers available</span>
+          <span>{workers.length} workers on morning roster</span>
           <span>{closed.length} jobs verified closed</span>
           <span>{moveIns.filter(item => item.repairs === 'ready' && item.paperwork === 'ready' && item.inspection === 'ready').length} move-ins ready</span>
         </div>
+      </section>
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-100 bg-sky-50 p-4">
+        <div>
+          <h2 className="text-sm font-bold text-sky-950">8–9:30 AM crew calls</h2>
+          <p className="mt-1 text-sm text-sky-900">{crew.called} of {crew.total} recorded · {crew.pending} still to contact · {crew.blockers} blockers</p>
+        </div>
+        <Link to="/operations/briefing" className="inline-flex items-center gap-2 rounded-lg bg-sky-900 px-4 py-2 text-sm font-bold text-white">View morning crew <ArrowRight className="h-4 w-4" /></Link>
       </section>
       <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
         <Panel title="Today's jobs" subtitle="One board. No notebook handoff.">
@@ -272,6 +294,11 @@ export function OperationsDemoPage() {
         </Panel>
       </div>
     </>}
+
+    {view === 'briefing' && <CrewBriefingPanel
+      role={role} workers={workers} orders={orders} briefings={briefings}
+      onUpdate={updateBriefing} onCallConfirmation={confirmCrewCall}
+    />}
 
     {view === 'maintenance' && <div className="grid gap-4 lg:grid-cols-[1fr_1.1fr]">
       {role === 'dispatcher' && <Panel title="New phone request" subtitle="Capture it now. Dispatch can act without a callback.">
