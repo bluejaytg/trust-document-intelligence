@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, FilePlus2, FolderOpen, ClipboardCheck, ScrollText,
-  ShieldCheck, CalendarDays, ClipboardList, Users, House, Wrench,
+  ShieldCheck, CalendarDays, ClipboardList, Users, House, Wrench, PhoneCall,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -14,6 +14,7 @@ const documentItems = [
 ];
 const operationsItems = [
   { to: '/operations', label: 'Owner Command Center', icon: LayoutDashboard, end: true },
+  { to: '/operations/briefing', label: 'Morning Crew (9)', icon: PhoneCall },
   { to: '/operations/dispatch', label: 'Daily Dispatch', icon: CalendarDays },
   { to: '/operations/maintenance', label: 'Maintenance Intake', icon: ClipboardList },
   { to: '/operations/workers', label: 'Workers & Skills', icon: Users },
