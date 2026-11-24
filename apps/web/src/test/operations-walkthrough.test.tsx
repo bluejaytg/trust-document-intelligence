@@ -32,6 +32,7 @@ describe('Monday maintenance walkthrough — simulated roles, no real auth', () 
     const user = startWalkthrough();
     await user.click(screen.getByRole('button', { name: /Enter as Dispatcher/i }));
     expect(screen.getByRole('heading', { name: 'Daily Dispatch Board' })).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Daily dispatch' }));
 
     let job = within(screen.getByTestId('job-MO-102'));
     expect(job.queryByRole('button', { name: 'Mark in progress' })).not.toBeInTheDocument();
