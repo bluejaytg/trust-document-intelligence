@@ -76,7 +76,7 @@ test('real 7–9:30 AM crew briefing records calls and updates owner view', asyn
 
   await page.getByRole('button', { name: 'Switch role' }).click();
   await page.getByRole('button', { name: /Enter as Owner/i }).click();
-  await expect(page.getByText('1 of 9 recorded')).toBeVisible();
+  await expect(page.getByText(/1 of 9 recorded/)).toBeVisible();
   await page.getByRole('link', { name: 'Morning crew', exact: true }).click();
   await expect(page.getByTestId('crew-progress')).toHaveText('1/9');
   await expect(page.getByRole('textbox', { name: 'Today plan' })).toBeDisabled();
