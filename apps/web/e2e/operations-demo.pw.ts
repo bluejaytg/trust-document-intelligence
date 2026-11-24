@@ -12,6 +12,7 @@ test('owner and dispatcher complete a Monday scenario with an urgent exception',
 
   await page.getByRole('button', { name: 'Switch role' }).click();
   await page.getByRole('button', { name: /Enter as Dispatcher/i }).click();
+  await page.getByRole('link', { name: 'Daily dispatch', exact: true }).click();
 
   const job = page.getByTestId('job-MO-102');
   await expect(job.getByRole('button', { name: 'Mark in progress' })).toHaveCount(0);
@@ -55,4 +56,30 @@ test('a phone request enters the queue and gets a qualified-worker suggestion', 
   await job.getByRole('button', { name: 'Confirm resident access' }).click();
   await job.getByRole('button', { name: 'Record worker phone confirmation' }).click();
   await expect(job.getByRole('button', { name: 'Mark in progress' })).toBeVisible();
+});
+
+test('real 7–9:30 AM crew briefing records calls and updates owner view', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4173/operations');
+  await page.getByRole('button', { name: /Enter as Dispatcher/i }).click();
+  await expect(page.getByText('Nine workers. One briefing.')).toBeVisible();
+  await expect(page.getByTestId('crew-progress')).toHaveText('0/9');
+  await expect(page.getByRole('list', { name: 'Nine worker call list' }).getByRole('button')).toHaveCount(9);
+  await page.screenshot({ path: 'test-results/crew-morning-before.png', fullPage: true });
+
+  await page.getByRole('textbox', { name: 'Yesterday accomplishments' }).fill('Finished HVAC filters and controls');
+  await page.getByRole('textbox', { name: 'Today plan' }).fill('O2 House cooling inspection');
+  await page.getByRole('textbox', { name: 'Worker blocker' }).fill('Waiting for resident access');
+  await page.getByRole('button', { name: /Record call completed/ }).click();
+  await expect(page.getByTestId('crew-progress')).toHaveText('1/9');
+  await expect(page.getByRole('heading', { name: 'Marcus' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/crew-morning-after-first-call.png', fullPage: true });
+
+  await page.getByRole('button', { name: 'Switch role' }).click();
+  await page.getByRole('button', { name: /Enter as Owner/i }).click();
+  await expect(page.getByText('1 of 9 recorded')).toBeVisible();
+  await page.getByRole('link', { name: 'Morning crew', exact: true }).click();
+  await expect(page.getByTestId('crew-progress')).toHaveText('1/9');
+  await expect(page.getByRole('textbox', { name: 'Today plan' })).toBeDisabled();
+  await expect(page.getByRole('textbox', { name: 'Worker blocker' })).toHaveValue('Waiting for resident access');
+  await page.screenshot({ path: 'test-results/crew-owner-handoff.png', fullPage: true });
 });
