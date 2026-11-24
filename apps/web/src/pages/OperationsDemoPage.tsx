@@ -186,7 +186,7 @@ export function OperationsDemoPage() {
           <p className="text-xs font-bold uppercase tracking-widest text-sky-700">Bluejay · T.R.U.S.T. Operations</p>
           <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800">FICTIONAL DEMO — NO LIVE DISPATCH</span>
         </div>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950 lg:text-3xl">{role === 'owner' ? 'Owner Command Center' : 'Daily Dispatch Board'}</h1>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950 lg:text-3xl">{view === 'briefing' ? 'Morning Crew Briefing' : role === 'owner' ? 'Owner Command Center' : 'Daily Dispatch Board'}</h1>
         <p className="mt-1 text-sm text-slate-600">{role === 'owner' ? 'Know what needs attention. Skip the extra calls.' : 'Your crew, your jobs, your next move.'}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
