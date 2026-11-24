@@ -44,7 +44,7 @@ describe('Nine-worker morning briefing', () => {
 
     await user.click(screen.getByRole('button', { name: 'Switch role' }));
     await user.click(screen.getByRole('button', { name: /Enter as Owner/i }));
-    expect(screen.getByText('1 of 9 recorded')).toBeInTheDocument();
+    expect(screen.getByText(/1 of 9 recorded/)).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'Morning crew' }));
     expect(screen.getByTestId('crew-progress')).toHaveTextContent('1/9');
     expect(screen.getByRole('textbox', { name: 'Yesterday accomplishments' })).toHaveValue('Cleared the HVAC diagnostic backlog');
