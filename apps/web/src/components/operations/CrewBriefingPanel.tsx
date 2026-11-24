@@ -24,8 +24,8 @@ export function CrewBriefingPanel({
     item.assignedWorkerId === activeId && item.state !== 'closed'
   );
   const canEdit = role === 'dispatcher';
-  const nextPending = () => {
-    const next = workers.find(item => !briefings.find(note => note.workerId === item.id)?.called);
+  const nextPending = (excludeId?: string) => {
+    const next = workers.find(item => item.id !== excludeId && !briefings.find(note => note.workerId === item.id)?.called);
     if (next) setSelectedId(next.id);
   };
   return <div className="space-y-4">
@@ -121,7 +121,7 @@ export function CrewBriefingPanel({
             </div>}
             <div className="flex flex-wrap gap-2">
               {canEdit && <button type="button" disabled={note.called}
-                onClick={() => { onCallConfirmation(worker.id, true); nextPending(); }}
+                onClick={() => { onCallConfirmation(worker.id, true); nextPending(worker.id); }}
                 className="inline-flex items-center gap-2 rounded-lg bg-sky-900 px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
                 <Phone className="h-4 w-4" />{note.called ? 'Call recorded' : 'Record call completed'}<Check className="h-4 w-4" />
               </button>}
@@ -129,7 +129,7 @@ export function CrewBriefingPanel({
                 className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700">
                 <RotateCcw className="h-4 w-4" />Reopen check-in
               </button>}
-              <button type="button" onClick={nextPending} disabled={stats.pending === 0}
+              <button type="button" onClick={() => nextPending()} disabled={stats.pending === 0}
                 className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 disabled:opacity-50">
                 Next pending <ArrowRight className="h-4 w-4" />
               </button>
