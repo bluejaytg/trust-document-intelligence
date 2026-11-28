@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { DashboardPage } from '@/pages/DashboardPage';
+import { SampleInvoicePage } from '@/pages/SampleInvoicePage';
 import { NewBatchPage } from '@/pages/NewBatchPage';
 import { BatchPage } from '@/pages/BatchPage';
 import { ReviewPage } from '@/pages/ReviewPage';
@@ -34,6 +35,7 @@ export default function App() {
         <Routes>
           <Route element={<AppLayout />}>
             <Route path="/" element={<DashboardPage />} />
+            <Route path="/sample" element={<SampleInvoicePage />} />
             <Route path="/batches/new" element={<NewBatchPage />} />
             <Route path="/batches/:batchId" element={<BatchPage />} />
             <Route path="/batches/:batchId/review" element={<ReviewPage />} />
